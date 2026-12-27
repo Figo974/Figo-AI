@@ -1,0 +1,68 @@
+# Render Blueprint for FigoAI. The app connects to a managed PostgreSQL
+# provider through DATABASE_URL. Use a Neon connection string so the database
+# remains durable across web-service deploys/restarts.
+services:
+  - type: web
+    name: figoai
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_GENERAL_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_CODING_MODEL
+        value: qwen/qwen3.8-27b
+      - key: GROQ_TITLE_MODEL
+        value: llama-3.1-8b-instant
+      - key: GROQ_SEARCH_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_VISION_MODEL
+        value: qwen/qwen3.8-27b
+      - key: GROQ_TTS_MODEL
+        value: canopylabs/orpheus-v1-english
+      - key: GROQ_TTS_VOICE
+        value: troy
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 365d
+      - key: GUEST_JWT_EXPIRES_IN
+        value: 7d
+      - key: ADMIN_USERNAME
+        value: figobiziman
+      - key: DATABASE_URL
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: SERVER_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SUPER_ADMIN_EMAIL
+        sync: false
+      - key: META_INSTAGRAM_APP_ID
+        sync: false
+      - key: META_INSTAGRAM_APP_SECRET
+        sync: false
+      - key: META_INSTAGRAM_REDIRECT_URI
+        sync: false
+      - key: META_GRAPH_VERSION
+        value: v27.0
+      - key: SOCIAL_TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
