@@ -1,17 +1,33 @@
+<<<<<<< HEAD
 // Legacy admin APIs retained for the original Figo AI admin screen.
 // Role and access decisions are derived from SUPER_ADMIN_EMAIL on the server.
 const { isConfiguredSuperAdmin } = require("./roleUtils");
+=======
+// Admin dashboard routes — everything here is gated behind requireAdmin, which
+// reads the `is_admin` column for the calling user. Admin status lives on the
+// account (see db.js's migration, which seeds it onto ADMIN_USERNAME the
+// first time), not on a hardcoded username — any admin can promote or demote
+// other accounts from the Users tab.
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 
 async function countRows(pool, sql) {
   const [rows] = await pool.query(sql);
   return rows[0].count;
 }
 
+<<<<<<< HEAD
 function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model, allowedModels, databaseMode }) {
   async function requireAdmin(req, res, next) {
     try {
       const [rows] = await pool.query("SELECT is_admin, email, is_suspended FROM users WHERE id = ?", [req.user.id]);
       if (!rows[0] || rows[0].is_suspended || (!rows[0].is_admin && !isConfiguredSuperAdmin(rows[0].email))) {
+=======
+function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model, allowedModels }) {
+  async function requireAdmin(req, res, next) {
+    try {
+      const [rows] = await pool.query("SELECT is_admin FROM users WHERE id = ?", [req.user.id]);
+      if (!rows[0]?.is_admin) {
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
         return res.status(403).json({ success: false, error: "Admin access only" });
       }
       next();
@@ -26,8 +42,13 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
   // change it; only a super admin can promote or demote.
   async function requireSuperAdmin(req, res, next) {
     try {
+<<<<<<< HEAD
       const [rows] = await pool.query("SELECT email FROM users WHERE id = ?", [req.user.id]);
       if (!rows[0] || !isConfiguredSuperAdmin(rows[0].email)) {
+=======
+      const [rows] = await pool.query("SELECT is_super_admin FROM users WHERE id = ?", [req.user.id]);
+      if (!rows[0]?.is_super_admin) {
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
         return res.status(403).json({ success: false, error: "Super admin access only" });
       }
       next();
@@ -68,7 +89,11 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
           port: process.env.PORT || "3000",
           aiModel: model,
           allowedModels,
+<<<<<<< HEAD
           database: { host: databaseMode || "embedded local storage", mode: databaseMode || "managed PostgreSQL", name: process.env.DB_NAME || "figoai" },
+=======
+          database: { host: process.env.DB_HOST || "127.0.0.1", name: process.env.DB_NAME || "figoai" },
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
           integrations: {
             email: isEmailConfigured,
             googleOAuth: !!process.env.GOOGLE_CLIENT_ID,
@@ -119,6 +144,7 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
     }
   });
 
+<<<<<<< HEAD
   app.delete("/api/admin/users/:id", authenticate, requireSuperAdmin, async (req, res) => {
     try {
       const targetId = Number(req.params.id);
@@ -128,6 +154,14 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
       const [targets] = await pool.query("SELECT email FROM users WHERE id = ?", [targetId]);
       if (!targets.length) return res.status(404).json({ success: false, error: "User not found" });
       if (isConfiguredSuperAdmin(targets[0].email)) return res.status(403).json({ success: false, error: "The configured super admin account cannot be deleted." });
+=======
+  app.delete("/api/admin/users/:id", authenticate, requireAdmin, async (req, res) => {
+    try {
+      const targetId = Number(req.params.id);
+      if (targetId === req.user.id) {
+        return res.status(400).json({ success: false, error: "You can't delete your own admin account from here" });
+      }
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       const [result] = await pool.query("DELETE FROM users WHERE id = ?", [targetId]);
       if (result.affectedRows === 0) {
         return res.status(404).json({ success: false, error: "User not found" });
@@ -141,6 +175,7 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
 
   // "Burn" — force-logout everywhere, without deleting the account. Useful
   // for a compromised or misbehaving account you're not ready to delete yet.
+<<<<<<< HEAD
   app.post("/api/admin/users/:id/burn", authenticate, requireSuperAdmin, async (req, res) => {
     try {
       const targetId = Number(req.params.id);
@@ -150,6 +185,14 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
       const [targets] = await pool.query("SELECT email FROM users WHERE id = ?", [targetId]);
       if (!targets.length) return res.status(404).json({ success: false, error: "User not found" });
       if (isConfiguredSuperAdmin(targets[0].email)) return res.status(403).json({ success: false, error: "The configured super admin sessions cannot be revoked by another account." });
+=======
+  app.post("/api/admin/users/:id/burn", authenticate, requireAdmin, async (req, res) => {
+    try {
+      const targetId = Number(req.params.id);
+      if (targetId === req.user.id) {
+        return res.status(400).json({ success: false, error: "Use Settings > Security to log yourself out" });
+      }
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       await pool.query("UPDATE sessions SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL", [targetId]);
       return res.json({ success: true });
     } catch (error) {
@@ -174,12 +217,18 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
   app.post("/api/admin/users/:id/demote", authenticate, requireSuperAdmin, async (req, res) => {
     try {
       const targetId = Number(req.params.id);
+<<<<<<< HEAD
       if (targetId === Number(req.user.id)) {
         return res.status(400).json({ success: false, error: "You can't remove your own admin access" });
       }
       const [targets] = await pool.query("SELECT email FROM users WHERE id = ?", [targetId]);
       if (!targets.length) return res.status(404).json({ success: false, error: "User not found" });
       if (isConfiguredSuperAdmin(targets[0].email)) return res.status(403).json({ success: false, error: "The configured super admin role cannot be changed here." });
+=======
+      if (targetId === req.user.id) {
+        return res.status(400).json({ success: false, error: "You can't remove your own admin access" });
+      }
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       // A super admin is necessarily also an admin, so losing admin access
       // has to take super admin with it — otherwise a user could end up
       // is_super_admin = TRUE while is_admin = FALSE, which every other route
@@ -202,7 +251,10 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
     try {
       // Super admin implies admin, so grant both in case the target wasn't
       // already a regular admin.
+<<<<<<< HEAD
       return res.status(403).json({ success: false, error: "The sole super admin is configured with SUPER_ADMIN_EMAIL and cannot be assigned from the dashboard." });
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       const [result] = await pool.query("UPDATE users SET is_admin = TRUE, is_super_admin = TRUE WHERE id = ?", [req.params.id]);
       if (result.affectedRows === 0) {
         return res.status(404).json({ success: false, error: "User not found" });
@@ -216,7 +268,10 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
 
   app.post("/api/admin/users/:id/demote-super", authenticate, requireSuperAdmin, async (req, res) => {
     try {
+<<<<<<< HEAD
       return res.status(403).json({ success: false, error: "The sole super admin is configured with SUPER_ADMIN_EMAIL and cannot be changed from the dashboard." });
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       const targetId = Number(req.params.id);
       if (targetId === req.user.id) {
         return res.status(400).json({ success: false, error: "You can't remove your own super admin access" });
@@ -237,7 +292,11 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
   | Passkeys — every registered passkey, across every account
   |--------------------------------------------------------------------------
   */
+<<<<<<< HEAD
   app.get("/api/admin/passkeys", authenticate, requireSuperAdmin, async (req, res) => {
+=======
+  app.get("/api/admin/passkeys", authenticate, requireAdmin, async (req, res) => {
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     try {
       const [rows] = await pool.query(`
         SELECT pk.id, pk.user_id, u.username, u.display_name, pk.nickname, pk.device_type,
@@ -267,7 +326,11 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
     }
   });
 
+<<<<<<< HEAD
   app.delete("/api/admin/passkeys/:id", authenticate, requireSuperAdmin, async (req, res) => {
+=======
+  app.delete("/api/admin/passkeys/:id", authenticate, requireAdmin, async (req, res) => {
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     try {
       const [result] = await pool.query("DELETE FROM passkeys WHERE id = ?", [req.params.id]);
       if (result.affectedRows === 0) {
@@ -285,7 +348,11 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
   | Sessions — every active session, across every account
   |--------------------------------------------------------------------------
   */
+<<<<<<< HEAD
   app.get("/api/admin/sessions", authenticate, requireSuperAdmin, async (req, res) => {
+=======
+  app.get("/api/admin/sessions", authenticate, requireAdmin, async (req, res) => {
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     try {
       const [rows] = await pool.query(`
         SELECT s.id, s.jti, s.user_id, u.username, u.display_name, s.device_type, s.os, s.browser,
@@ -319,7 +386,11 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
     }
   });
 
+<<<<<<< HEAD
   app.post("/api/admin/sessions/:id/revoke", authenticate, requireSuperAdmin, async (req, res) => {
+=======
+  app.post("/api/admin/sessions/:id/revoke", authenticate, requireAdmin, async (req, res) => {
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     try {
       const [result] = await pool.query("UPDATE sessions SET revoked_at = NOW() WHERE id = ? AND revoked_at IS NULL", [
         req.params.id,
@@ -339,7 +410,11 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
   | Family links & invites — every pairing and pending invite, across accounts
   |--------------------------------------------------------------------------
   */
+<<<<<<< HEAD
   app.get("/api/admin/family", authenticate, requireSuperAdmin, async (req, res) => {
+=======
+  app.get("/api/admin/family", authenticate, requireAdmin, async (req, res) => {
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     try {
       const [links] = await pool.query(`
         SELECT fl.id, fl.created_at,
@@ -385,7 +460,11 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
     }
   });
 
+<<<<<<< HEAD
   app.post("/api/admin/family/invite/:id/cancel", authenticate, requireSuperAdmin, async (req, res) => {
+=======
+  app.post("/api/admin/family/invite/:id/cancel", authenticate, requireAdmin, async (req, res) => {
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     try {
       const [result] = await pool.query(
         "UPDATE family_invites SET status = 'canceled' WHERE id = ? AND status = 'pending'",
@@ -401,7 +480,11 @@ function registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model
     }
   });
 
+<<<<<<< HEAD
   app.delete("/api/admin/family/link/:id", authenticate, requireSuperAdmin, async (req, res) => {
+=======
+  app.delete("/api/admin/family/link/:id", authenticate, requireAdmin, async (req, res) => {
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     try {
       const [result] = await pool.query("DELETE FROM family_links WHERE id = ?", [req.params.id]);
       if (result.affectedRows === 0) {

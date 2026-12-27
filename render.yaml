@@ -1,6 +1,12 @@
+<<<<<<< HEAD
 # Render Blueprint for FigoAI. The app connects to a managed PostgreSQL
 # provider through DATABASE_URL. Use a Neon connection string so the database
 # remains durable across web-service deploys/restarts.
+=======
+# Render Blueprint for a public FigoAI web service.
+# Create a Blueprint in Render and connect this repository. Add the secret
+# values marked sync:false in the Render service Environment screen.
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 services:
   - type: web
     name: figoai
@@ -38,8 +44,23 @@ services:
         value: 7d
       - key: ADMIN_USERNAME
         value: figobiziman
+<<<<<<< HEAD
       - key: DATABASE_URL
         sync: false
+=======
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "5432"
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_SSL
+        value: "true"
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       - key: CLIENT_URL
         sync: false
       - key: SERVER_URL
@@ -48,6 +69,7 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+<<<<<<< HEAD
       - key: SUPER_ADMIN_EMAIL
         sync: false
       - key: META_INSTAGRAM_APP_ID
@@ -60,6 +82,8 @@ services:
         value: v27.0
       - key: SOCIAL_TOKEN_ENCRYPTION_KEY
         sync: false
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       - key: GITHUB_CLIENT_ID
         sync: false
       - key: GITHUB_CLIENT_SECRET

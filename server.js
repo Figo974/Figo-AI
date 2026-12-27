@@ -11,7 +11,11 @@ const cors = require("cors");
 const { PDFParse } = require("pdf-parse");
 const mammoth = require("mammoth");
 const WordExtractor = require("word-extractor");
+<<<<<<< HEAD
 const { pool, initDb, closeDb, getDatabaseMode } = require("./db");
+=======
+const { pool, initDb } = require("./db");
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 const { hashPassword, verifyPassword, signToken, authenticate } = require("./auth");
 const { registerOAuthRoutes } = require("./oauth");
 const { registerWebauthnRoutes } = require("./webauthn");
@@ -20,8 +24,11 @@ const { registerAdvancedSecurityRoutes } = require("./advancedSecurity");
 const { registerFamilyRoutes } = require("./family");
 const { registerAdminRoutes } = require("./admin");
 const { registerChatRoutes } = require("./chats");
+<<<<<<< HEAD
 const { registerAdminPortalRoutes } = require("./adminPortal");
 const { applyUserRoles, isConfiguredSuperAdmin } = require("./roleUtils");
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 const { sendPasswordResetEmail, sendPasswordChangedEmail, isEmailConfigured } = require("./mailer");
 
 console.log("Starting FigoAI server...");
@@ -58,14 +65,22 @@ let dbReadyPromise = null;
 function ensureDbReady() {
   if (!dbReadyPromise) {
     dbReadyPromise = initDb()
+<<<<<<< HEAD
       .then(() => console.log(`Database ready (${getDatabaseMode()})`))
       .catch((error) => {
         console.error("Could not initialize the database:", error.message);
         throw error;
+=======
+      .then(() => console.log("Database ready"))
+      .catch((error) => {
+        console.error("Could not initialize the database:", error.message);
+        console.error("Auth endpoints will return errors until the database is reachable (check DB_HOST/DB_USER/DB_PASSWORD/DB_NAME).");
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       });
   }
   return dbReadyPromise;
 }
+<<<<<<< HEAD
 app.use((req, res, next) => {
   ensureDbReady()
     .then(() => next())
@@ -80,6 +95,9 @@ app.use((req, res, next) => {
       }
     });
 });
+=======
+app.use((req, res, next) => { ensureDbReady().then(() => next()); });
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 
 const PORT = process.env.PORT || 3000;
 const ZIP_LINK_TTL_MS = 2 * 60 * 60 * 1000;
@@ -340,7 +358,10 @@ app.get("/api/health", (req, res) => {
     success: true,
     message: "Server is running",
     model: MODEL,
+<<<<<<< HEAD
     database: getDatabaseMode(),
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   });
 });
 
@@ -440,9 +461,12 @@ app.post("/api/auth/register", async (req, res) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+<<<<<<< HEAD
     if (isConfiguredSuperAdmin(normalizedEmail)) {
       return res.status(403).json({ success: false, error: "This email is reserved for the super admin. Sign in with its verified Google account instead." });
     }
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 
     const [existing] = await pool.query(
       "SELECT id, username, email FROM users WHERE username = ? OR email = ?",
@@ -458,9 +482,14 @@ app.post("/api/auth/register", async (req, res) => {
       "INSERT INTO users (username, email, password_hash, display_name) VALUES (?, ?, ?, ?)",
       [username, normalizedEmail, passwordHash, username]
     );
+<<<<<<< HEAD
     const roles = await applyUserRoles(pool, result.insertId, normalizedEmail);
 
     const user = { id: result.insertId, username, email: normalizedEmail, displayName: username, avatarUrl: null, advancedSecurityEnrolled: false, hasPassword: true, isAdmin: roles.isAdmin, isSuperAdmin: roles.isSuperAdmin, role: roles.isSuperAdmin ? "super_admin" : roles.isAdmin ? "admin" : "user" };
+=======
+
+    const user = { id: result.insertId, username, email: normalizedEmail, displayName: username, avatarUrl: null, advancedSecurityEnrolled: false, hasPassword: true, isAdmin: false, isSuperAdmin: false };
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     const { jti, expiresIn } = await createSession(pool, user.id, req);
     const token = signToken(user, jti, expiresIn);
 
@@ -481,7 +510,11 @@ app.post("/api/auth/login", async (req, res) => {
 
     const identifier = username.trim();
     const [rows] = await pool.query(
+<<<<<<< HEAD
       "SELECT id, username, email, password_hash, display_name, avatar_url, advanced_security_enrolled, is_admin, is_super_admin, is_suspended, google_id FROM users WHERE username = ? OR email = ?",
+=======
+      "SELECT id, username, email, password_hash, display_name, avatar_url, advanced_security_enrolled, is_admin, is_super_admin FROM users WHERE username = ? OR email = ?",
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       [identifier, identifier.toLowerCase()]
     );
     const row = rows[0];
@@ -490,6 +523,7 @@ app.post("/api/auth/login", async (req, res) => {
     if (!row || !passwordOk) {
       return res.status(401).json({ success: false, error: "Invalid username/email or password" });
     }
+<<<<<<< HEAD
     if (row.is_suspended) {
       return res.status(403).json({ success: false, error: "This account has been suspended. Contact FigoAI support." });
     }
@@ -497,6 +531,8 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(403).json({ success: false, error: "The configured super-admin account must sign in with verified Google OAuth." });
     }
     const roles = await applyUserRoles(pool, row.id, row.email);
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     if (row.advanced_security_enrolled) {
       return res.status(403).json({
         success: false,
@@ -504,7 +540,11 @@ app.post("/api/auth/login", async (req, res) => {
       });
     }
 
+<<<<<<< HEAD
     const user = { id: row.id, username: row.username, email: row.email, displayName: row.display_name, avatarUrl: row.avatar_url, advancedSecurityEnrolled: false, hasPassword: true, isAdmin: roles.isAdmin, isSuperAdmin: roles.isSuperAdmin, role: roles.isSuperAdmin ? "super_admin" : roles.isAdmin ? "admin" : "user" };
+=======
+    const user = { id: row.id, username: row.username, email: row.email, displayName: row.display_name, avatarUrl: row.avatar_url, advancedSecurityEnrolled: false, hasPassword: true, isAdmin: !!row.is_admin, isSuperAdmin: !!row.is_super_admin };
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     const { jti, expiresIn } = await createSession(pool, user.id, req);
     const token = signToken(user, jti, expiresIn);
 
@@ -529,13 +569,18 @@ app.get("/api/auth/me", authenticate, async (req, res) => {
   }
   try {
     const [rows] = await pool.query(
+<<<<<<< HEAD
       "SELECT id, username, email, display_name, avatar_url, advanced_security_enrolled, password_hash, is_admin, is_super_admin, is_suspended, google_id FROM users WHERE id = ?",
+=======
+      "SELECT id, username, email, display_name, avatar_url, advanced_security_enrolled, password_hash, is_admin, is_super_admin FROM users WHERE id = ?",
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       [req.user.id]
     );
     const row = rows[0];
     if (!row) {
       return res.status(401).json({ success: false, error: "User no longer exists" });
     }
+<<<<<<< HEAD
     if (row.is_suspended) {
       return res.status(403).json({ success: false, error: "This account has been suspended. Contact FigoAI support." });
     }
@@ -543,6 +588,8 @@ app.get("/api/auth/me", authenticate, async (req, res) => {
       return res.status(403).json({ success: false, error: "The configured super-admin account must sign in with its verified Google account." });
     }
     const roles = await applyUserRoles(pool, row.id, row.email);
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     return res.json({
       success: true,
       user: {
@@ -553,9 +600,14 @@ app.get("/api/auth/me", authenticate, async (req, res) => {
         avatarUrl: row.avatar_url,
         advancedSecurityEnrolled: !!row.advanced_security_enrolled,
         hasPassword: !!row.password_hash,
+<<<<<<< HEAD
         isAdmin: roles.isAdmin,
         isSuperAdmin: roles.isSuperAdmin,
         role: roles.isSuperAdmin ? "super_admin" : roles.isAdmin ? "admin" : "user",
+=======
+        isAdmin: !!row.is_admin,
+        isSuperAdmin: !!row.is_super_admin,
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       },
     });
   } catch (error) {
@@ -638,21 +690,28 @@ app.patch("/api/auth/email", authenticate, async (req, res) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+<<<<<<< HEAD
     const [currentRows] = await pool.query("SELECT email FROM users WHERE id = ?", [req.user.id]);
     const currentEmail = currentRows[0]?.email || "";
     if (isConfiguredSuperAdmin(normalizedEmail) && !isConfiguredSuperAdmin(currentEmail)) {
       return res.status(403).json({ success: false, error: "That email is reserved for the configured super admin and cannot be claimed by another account." });
     }
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     const [existing] = await pool.query("SELECT id FROM users WHERE email = ? AND id != ?", [normalizedEmail, req.user.id]);
     if (existing.length > 0) {
       return res.status(409).json({ success: false, error: "That email is already in use" });
     }
 
+<<<<<<< HEAD
     if (isConfiguredSuperAdmin(currentEmail) && !isConfiguredSuperAdmin(normalizedEmail)) {
       return res.status(403).json({ success: false, error: "The configured super-admin email cannot be changed here. Update SUPER_ADMIN_EMAIL on the server instead." });
     }
     await pool.query("UPDATE users SET email = ? WHERE id = ?", [normalizedEmail, req.user.id]);
     await applyUserRoles(pool, req.user.id, normalizedEmail);
+=======
+    await pool.query("UPDATE users SET email = ? WHERE id = ?", [normalizedEmail, req.user.id]);
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     return res.json({ success: true, email: normalizedEmail });
   } catch (error) {
     console.error("Update email error:", error.message);
@@ -826,8 +885,12 @@ registerWebauthnRoutes(app, { pool, authenticate, signToken, createSession });
 registerSessionRoutes(app, { pool, authenticate });
 registerAdvancedSecurityRoutes(app, { pool, authenticate });
 registerFamilyRoutes(app, { pool, authenticate });
+<<<<<<< HEAD
 registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model: MODEL, allowedModels: ALLOWED_MODELS, databaseMode: getDatabaseMode() });
 registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, signToken, createSession, isEmailConfigured, model: MODEL, allowedModels: ALLOWED_MODELS, databaseMode: getDatabaseMode() });
+=======
+registerAdminRoutes(app, { pool, authenticate, isEmailConfigured, model: MODEL, allowedModels: ALLOWED_MODELS });
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 registerChatRoutes(app, { pool, authenticate });
 
 /*
@@ -1340,8 +1403,11 @@ if (fs.existsSync(clientDist)) {
 async function start() {
   await ensureDbReady();
 
+<<<<<<< HEAD
   const { startSocialScheduler } = require("./adminPortal");
   startSocialScheduler(pool);
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server listening on 0.0.0.0:${PORT}`);
     console.log(`Using model: ${MODEL}`);
@@ -1368,6 +1434,7 @@ async function start() {
   // the server first lets the OS free the port immediately.
   const shutdown = (signal) => {
     console.log(`\nReceived ${signal}, shutting down...`);
+<<<<<<< HEAD
     server.close(async () => {
       try {
         await closeDb();
@@ -1377,6 +1444,11 @@ async function start() {
         console.error("Error while closing the database:", error.message);
         process.exit(1);
       }
+=======
+    server.close(() => {
+      console.log("Server closed.");
+      process.exit(0);
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     });
     setTimeout(() => process.exit(1), 5000).unref();
   };
@@ -1390,10 +1462,14 @@ async function start() {
 // exporting the Express app below — Vercel's own runtime handles invoking it
 // per request, and there's no long-lived process for a bound port to live in.
 if (require.main === module) {
+<<<<<<< HEAD
   start().catch((error) => {
     console.error("FigoAI startup failed:", error.message);
     process.exit(1);
   });
+=======
+  start();
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 }
 
 module.exports = app;

@@ -2938,7 +2938,11 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
                 onProfile={()=>{setShowProfile(true);setShowUserMenu(false);}}
                 onSettings={()=>{setShowSettings(true);setShowUserMenu(false);}}
                 onAddAccount={()=>{setShowUserMenu(false); onAddAccount();}}
+<<<<<<< HEAD
                 onAdmin={()=>{setShowUserMenu(false); window.location.href='/admin';}}
+=======
+                onAdmin={()=>{setShowUserMenu(false); setActiveView('admin');}}
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
                 onLogout={handleLogout}
               />
             )}
@@ -3035,7 +3039,11 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
               onProfile={()=>{setShowProfile(true);setShowUserMenu(false);}}
               onSettings={()=>{setShowSettings(true);setShowUserMenu(false);}}
               onAddAccount={()=>{setShowUserMenu(false); onAddAccount();}}
+<<<<<<< HEAD
               onAdmin={()=>{setShowUserMenu(false); window.location.href='/admin';}}
+=======
+              onAdmin={()=>{setShowUserMenu(false); setActiveView('admin');}}
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
               onLogout={handleLogout}
             />
           )}
@@ -3090,7 +3098,11 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
                 if (c) { setActiveView('chat'); setActiveChat(id); setMessages(c.messages||[]); setAttachments([]); }
               }}/>
             )}
+<<<<<<< HEAD
             {activeView==='admin' && user.isSuperAdmin && <AdminView user={user}/>}
+=======
+            {activeView==='admin' && user.isAdmin && <AdminView user={user}/>}
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
           </div>
         )}
       </div>

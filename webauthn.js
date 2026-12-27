@@ -232,7 +232,11 @@ function registerWebauthnRoutes(app, { pool, authenticate, signToken, createSess
 
       const user = { id: row.id, username: row.username, email: row.email, displayName: row.display_name, advancedSecurityEnrolled: !!row.advanced_security_enrolled };
       const { jti, expiresIn } = await createSession(pool, user.id, req);
+<<<<<<< HEAD
       const token = signToken(user, jti, expiresIn, "passkey");
+=======
+      const token = signToken(user, jti, expiresIn);
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
       return res.json({ success: true, token, user });
     } catch (error) {
       console.error("Passkey login-verify error:", error.message);

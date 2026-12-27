@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import Router from "./Router.jsx";
+<<<<<<< HEAD
 import AdminPortal from "./AdminPortal.jsx";
 import "./index.css";
 
@@ -19,3 +20,12 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
     });
   });
 }
+=======
+import "./index.css";
+
+createRoot(document.getElementById("root")).render(
+  <StrictMode>
+    <Router />
+  </StrictMode>
+);
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502

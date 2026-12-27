@@ -1,4 +1,5 @@
 const { Pool } = require("pg");
+<<<<<<< HEAD
 const fs = require("fs");
 const path = require("path");
 
@@ -47,10 +48,32 @@ if (useManagedPostgres) {
     });
   }
 }
+=======
+
+const pgPool = new Pool({
+  host: process.env.DB_HOST || "127.0.0.1",
+  port: Number(process.env.DB_PORT) || 5432,
+  user: process.env.DB_USER || "postgres",
+  password: process.env.DB_PASSWORD || "",
+  database: process.env.DB_NAME || "figoai",
+  // Hosted Postgres (Neon, Supabase, etc.) requires TLS; local dev Postgres
+  // normally doesn't have it configured at all, so this stays opt-in via
+  // DB_SSL rather than always-on.
+  ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : false,
+});
+
+// Without this, a dropped idle connection fires an 'error' event with no
+// listener, which Node treats as an uncaught exception and kills the whole
+// server. The pool recovers the connection on its own; this just stops the crash.
+pgPool.on("error", (err) => {
+  console.error("Postgres pool error (connection will be re-established automatically):", err.message);
+});
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 
 const INSERT_RE = /^\s*INSERT\b/i;
 const WRITE_RE = /^\s*(UPDATE|DELETE)\b/i;
 
+<<<<<<< HEAD
 // Existing route modules use a small mysql2-style `pool.query(sql, params)`
 // contract with `?` placeholders and a `[rows]` / `[{insertId, affectedRows}]`
 // return tuple. This adapter keeps those routes unchanged while using either
@@ -59,12 +82,24 @@ const pool = {
   async query(sql, params = []) {
     let parameterIndex = 0;
     let text = sql.replace(/\?/g, () => `$${++parameterIndex}`);
+=======
+// The rest of the app (auth.js, sessions.js, oauth.js, webauthn.js,
+// advancedSecurity.js, family.js, server.js) is written against mysql2's
+// `pool.query(sql, params)` API: `?` placeholders and a `[rows]` /
+// `[{insertId, affectedRows}]` return tuple. This wrapper speaks that same
+// shape over `pg`, so none of those call sites need to change.
+const pool = {
+  async query(sql, params = []) {
+    let i = 0;
+    let text = sql.replace(/\?/g, () => `$${++i}`);
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 
     const isInsert = INSERT_RE.test(sql);
     if (isInsert && !/\bRETURNING\b/i.test(sql)) {
       text += " RETURNING id";
     }
 
+<<<<<<< HEAD
     let result;
     if (pgPool) {
       result = await pgPool.query(text, params);
@@ -93,6 +128,21 @@ async function closeDb() {
   if (embeddedDb) await embeddedDb.close();
 }
 
+=======
+    const result = await pgPool.query(text, params);
+
+    if (isInsert) {
+      return [{ insertId: result.rows[0]?.id, affectedRows: result.rowCount }];
+    }
+    if (WRITE_RE.test(sql)) {
+      return [{ affectedRows: result.rowCount }];
+    }
+    return [result.rows];
+  },
+  on: (...args) => pgPool.on(...args),
+};
+
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 async function columnExists(table, column) {
   const [rows] = await pool.query(
     `SELECT COUNT(*)::int AS cnt FROM information_schema.columns
@@ -108,6 +158,7 @@ async function ensureColumn(table, column, definition) {
 }
 
 async function initDb() {
+<<<<<<< HEAD
   if (productionMissingDatabase) {
     throw new Error(
       "DATABASE_URL is required in production. Add a hosted PostgreSQL connection string (for example, from Neon) to the hosting environment. Local development uses the embedded database automatically."
@@ -115,6 +166,8 @@ async function initDb() {
   }
   if (embeddedDbReady) await embeddedDbReady;
   if (pgPool) await pgPool.query("SELECT 1");
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,
@@ -137,7 +190,10 @@ async function initDb() {
   await ensureColumn("users", "reset_token_expires", "reset_token_expires TIMESTAMP NULL");
   await ensureColumn("users", "advanced_security_enrolled", "advanced_security_enrolled BOOLEAN NOT NULL DEFAULT FALSE");
   await ensureColumn("users", "avatar_url", "avatar_url TEXT NULL");
+<<<<<<< HEAD
   await ensureColumn("users", "is_suspended", "is_suspended BOOLEAN NOT NULL DEFAULT FALSE");
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   await pool.query("ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL");
 
   // Admin is a real per-user flag (not a hardcoded username) so the first
@@ -152,6 +208,7 @@ async function initDb() {
     await pool.query("UPDATE users SET is_admin = TRUE WHERE LOWER(username) = ?", [seedAdminUsername]);
   }
 
+<<<<<<< HEAD
   // There is exactly one super-admin identity, configured by email at deploy
   // time. Database flags are synchronized on every startup so an old or
   // manually edited is_super_admin value can never create a second one.
@@ -162,6 +219,19 @@ async function initDb() {
     await pool.query("UPDATE users SET is_admin = TRUE, is_super_admin = TRUE WHERE LOWER(email) = ?", [configuredSuperAdminEmail]);
   } else {
     await pool.query("UPDATE users SET is_super_admin = FALSE");
+=======
+  // Super admin is a second tier above is_admin: a regular admin can see the
+  // full admin/super-admin list but can't promote or demote anyone — only a
+  // super admin can. Seeded onto ADMIN_USERNAME the first time this column is
+  // created (same bootstrap as is_admin above); every other super admin has
+  // to be granted directly in the database, there's no promote-to-super-admin
+  // UI, to keep that escalation path deliberately out of band.
+  const hadIsSuperAdminColumn = await columnExists("users", "is_super_admin");
+  await ensureColumn("users", "is_super_admin", "is_super_admin BOOLEAN NOT NULL DEFAULT FALSE");
+  if (!hadIsSuperAdminColumn) {
+    const seedAdminUsername = (process.env.ADMIN_USERNAME || "figobiziman").toLowerCase();
+    await pool.query("UPDATE users SET is_super_admin = TRUE, is_admin = TRUE WHERE LOWER(username) = ?", [seedAdminUsername]);
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   }
 
   await pool.query(`
@@ -226,7 +296,10 @@ async function initDb() {
       expires_at TIMESTAMP NOT NULL
     )
   `);
+<<<<<<< HEAD
   await ensureColumn("oauth_states", "return_to", "return_to VARCHAR(255) NOT NULL DEFAULT '/'");
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS family_links (
@@ -245,6 +318,7 @@ async function initDb() {
   // client_id is the id the client already generates for a chat (Date.now());
   // it's kept as-is rather than switching to a server-issued id so the
   // client's chat shape doesn't need to change at all.
+<<<<<<< HEAD
 
 
   await pool.query(`
@@ -342,6 +416,8 @@ async function initDb() {
     )
   `);
 
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   await pool.query(`
     CREATE TABLE IF NOT EXISTS chats (
       id SERIAL PRIMARY KEY,
@@ -358,4 +434,8 @@ async function initDb() {
   `);
 }
 
+<<<<<<< HEAD
 module.exports = { pool, initDb, closeDb, getDatabaseMode };
+=======
+module.exports = { pool, initDb };
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502

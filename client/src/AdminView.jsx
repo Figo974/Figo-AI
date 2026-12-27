@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import { Icons } from "./icons.jsx";
 import {
   getAdminOverview, listAdminUsers, deleteAdminUser, burnAdminUser, promoteAdminUser, demoteAdminUser,
+<<<<<<< HEAD
+=======
+  promoteSuperAdminUser, demoteSuperAdminUser,
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   listAdminPasskeys, deleteAdminPasskey,
   listAdminSessions, revokeAdminSession,
   listAdminFamily, cancelAdminFamilyInvite, removeAdminFamilyLink,
@@ -155,7 +159,23 @@ function UsersTab({ currentUserId, isSuperAdmin }) {
     }
   };
 
+<<<<<<< HEAD
 
+=======
+  const handleToggleSuperAdmin = async (u) => {
+    if (u.isSuperAdmin && !confirm(`Remove super admin access from ${u.username}?`)) return;
+    setBusyId(u.id);
+    try {
+      await (u.isSuperAdmin ? demoteSuperAdminUser(u.id) : promoteSuperAdminUser(u.id));
+      // Granting super admin also grants admin server-side, if it wasn't set already.
+      patchUser(u.id, u.isSuperAdmin ? { isSuperAdmin: false } : { isSuperAdmin: true, isAdmin: true });
+    } catch (e) {
+      alert(e.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 
   if (error) return <EmptyRow>{error}</EmptyRow>;
   if (!users) return <EmptyRow>Loading…</EmptyRow>;
@@ -184,6 +204,14 @@ function UsersTab({ currentUserId, isSuperAdmin }) {
                   <Icons.Shield size={14}/> {u.isAdmin ? "Remove admin" : "Make admin"}
                 </button>
               )}
+<<<<<<< HEAD
+=======
+              {isSuperAdmin && !isSelf && (
+                <button className="admin-outline-btn" disabled={busyId === u.id} onClick={() => handleToggleSuperAdmin(u)} title={u.isSuperAdmin ? "Remove super admin access" : "Make super admin"}>
+                  <Icons.Shield size={14}/> {u.isSuperAdmin ? "Remove super admin" : "Make super admin"}
+                </button>
+              )}
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
               {!isSelf && u.activeSessions > 0 && (
                 <button className="admin-danger-btn" disabled={busyId === u.id} onClick={() => handleBurn(u)} title="Log out everywhere"><Icons.Zap size={14}/> Burn</button>
               )}

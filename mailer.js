@@ -114,6 +114,7 @@ async function sendFamilyInviteEmail(to, { inviterName, relation, inviteUrl }) {
   });
 }
 
+<<<<<<< HEAD
 async function sendAdminInviteEmail(to, inviteUrl) {
   await send({
     to,
@@ -128,3 +129,6 @@ This grants the standard admin role, not super-admin access. If you were not exp
 }
 
 module.exports = { sendPasswordResetEmail, sendPasswordChangedEmail, sendLoginAlertEmail, sendFamilyInviteEmail, sendAdminInviteEmail, isEmailConfigured };
+=======
+module.exports = { sendPasswordResetEmail, sendPasswordChangedEmail, sendLoginAlertEmail, sendFamilyInviteEmail, isEmailConfigured };
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502

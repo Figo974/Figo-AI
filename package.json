@@ -1,7 +1,11 @@
 {
   "name": "figoai-server",
   "private": true,
+<<<<<<< HEAD
   "description": "FigoAI backend \u2014 Express API for Groq AI chat and voice, with embedded local storage and managed PostgreSQL hosting",
+=======
+  "description": "FigoAI backend — Express API for Groq AI chat and voice, and PostgreSQL-backed user accounts",
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   "engines": {
     "node": ">=18.0.0"
   },
@@ -23,11 +27,18 @@
     "mammoth": "^1.12.1",
     "pdf-parse": "^2.4.5",
     "pg": "^8.23.0",
+<<<<<<< HEAD
     "word-extractor": "^1.0.4",
     "@electric-sql/pglite": "^0.6.4"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
+=======
+    "word-extractor": "^1.0.4"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   },
   "version": "1.0.0",
   "main": "server.js",

@@ -1,7 +1,10 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const { pool } = require("./db");
+<<<<<<< HEAD
 const { isConfiguredSuperAdmin } = require("./roleUtils");
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
@@ -36,8 +39,13 @@ function verifyPassword(password, hash) {
 // be logged out remotely (Settings > Security > Active sessions) without
 // waiting for the token to expire on its own. Older tokens issued before this
 // existed simply have no jti, and skip that check below.
+<<<<<<< HEAD
 function signToken(user, jti, expiresIn, authMethod = "password") {
   return jwt.sign({ sub: user.id, username: user.username, jti, guest: !!user.isGuest, authMethod }, JWT_SECRET, {
+=======
+function signToken(user, jti, expiresIn) {
+  return jwt.sign({ sub: user.id, username: user.username, jti, guest: !!user.isGuest }, JWT_SECRET, {
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     expiresIn: expiresIn || JWT_EXPIRES_IN,
   });
 }
@@ -60,6 +68,7 @@ async function authenticate(req, res, next) {
       }
     }
 
+<<<<<<< HEAD
     if (!payload.guest) {
       const [accountRows] = await pool.query("SELECT email, google_id, is_suspended FROM users WHERE id = ?", [payload.sub]);
       if (!accountRows.length) {
@@ -73,6 +82,8 @@ async function authenticate(req, res, next) {
       }
     }
 
+=======
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
     req.user = { id: payload.sub, username: payload.username, isGuest: !!payload.guest };
     req.sessionJti = payload.jti;
     next();

@@ -1,7 +1,11 @@
 {
   "name": "figoai-client",
   "version": "1.0.0",
+<<<<<<< HEAD
   "description": "FigoAI web client \u2014 React + Vite frontend for the FigoAI chat assistant",
+=======
+  "description": "FigoAI web client — React + Vite frontend for the FigoAI chat assistant",
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,12 +19,16 @@
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/xterm": "^5.5.0",
     "react": "^18.2.0",
+<<<<<<< HEAD
     "react-dom": "^18.2.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.0",
     "@mui/icons-material": "^6.4.12",
     "@mui/material": "^6.4.12",
     "@mui/x-data-grid": "^7.29.9"
+=======
+    "react-dom": "^18.2.0"
+>>>>>>> aa28bb9ef263ce199fec0f3e53dfac5e51b50502
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.1",
