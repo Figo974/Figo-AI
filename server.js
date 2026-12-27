@@ -91,26 +91,19 @@ function removeExpiredZipArchives() {
 const zipCleanupTimer = setInterval(removeExpiredZipArchives, 5 * 60 * 1000);
 zipCleanupTimer.unref?.();
 
-const AI_URL = "https://openrouter.ai/api/v1/chat/completions";
+const AI_URL = "https://api.groq.com/openai/v1/chat/completions";
 const VOICE_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
-const AI_API_KEY = process.env.OPENROUTER_API_KEY;
-// groq/compound gives real web-search-grounded answers, but its free-tier token
-// budget is small and shared across all compound calls, so it's opt-in rather
-// than the default — the default model always answers reliably, if not live.
-// A separate key for it (falling back to the main one) keeps that shared,
-// easily-exhausted budget from competing with normal chat traffic.
-const SEARCH_API_KEY = AI_API_KEY;
-const VOICE_API_KEY = process.env.GROQ_VOICE_API_KEY || process.env.GROQ_API_KEY;
-const TTS_API_KEY = process.env.GROQ_TTS_API_KEY || process.env.GROQ_API_KEY || VOICE_API_KEY;
-const MODEL = process.env.OPENROUTER_GENERAL_MODEL || "google/gemini-2.5-flash";
-const CODING_MODEL = process.env.OPENROUTER_CODING_MODEL || "anthropic/claude-sonnet-4";
-const OPENROUTER_TITLE_MODEL = process.env.OPENROUTER_TITLE_MODEL || MODEL;
-const ALLOWED_MODELS = [MODEL, CODING_MODEL];
-// The gpt-oss/compound models are all text-only (per Groq's own model
-// metadata) — this is the one model in Groq's lineup that actually accepts
-// image input, so any message with an image attachment gets routed here
-// automatically instead of whatever text model was otherwise selected.
-const VISION_MODEL = MODEL;
+// One Groq API key can power chat, transcription, and speech. Separate keys
+// remain supported for deployments that intentionally split those services.
+const AI_API_KEY = process.env.GROQ_API_KEY || process.env.GROQ_CHAT_API_KEY || process.env.GROQ_VOICE_API_KEY || process.env.GROQ_TTS_API_KEY;
+const VOICE_API_KEY = process.env.GROQ_VOICE_API_KEY || process.env.GROQ_API_KEY || AI_API_KEY;
+const TTS_API_KEY = process.env.GROQ_TTS_API_KEY || process.env.GROQ_API_KEY || VOICE_API_KEY || AI_API_KEY;
+const MODEL = process.env.GROQ_GENERAL_MODEL || "openai/gpt-oss-120b";
+const CODING_MODEL = process.env.GROQ_CODING_MODEL || "qwen/qwen3.8-27b";
+const TITLE_MODEL = process.env.GROQ_TITLE_MODEL || "llama-3.1-8b-instant";
+const SEARCH_MODEL = process.env.GROQ_SEARCH_MODEL || "openai/gpt-oss-120b";
+const VISION_MODEL = process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b";
+const ALLOWED_MODELS = [...new Set([MODEL, CODING_MODEL, SEARCH_MODEL, VISION_MODEL])];
 // "auto" (or anything unset/unrecognized) means no override — the model replies in whatever
 // language the user wrote in, which is its normal default behavior. Keys must
 // match client/src/App.jsx's LANGUAGE_OPTIONS.
@@ -119,7 +112,7 @@ const LANGUAGE_NAMES = {
 };
 
 if (!AI_API_KEY) {
-  console.error("Missing OPENROUTER_API_KEY. Set it in your .env file.");
+  console.error("Missing GROQ_API_KEY. Set it in your .env file.");
   // Only actually kill the process for a direct run (local/Render) — this
   // file also gets required as a module by api/index.js on Vercel, where
   // process.exit() would kill the whole serverless function invocation
@@ -138,8 +131,8 @@ const MIN_PASSWORD_LENGTH = 8;
 // reasonably-sized photo without letting the users table bloat unbounded.
 const MAX_AVATAR_DATA_URL_LENGTH = 2_000_000;
 
-// groq/compound runs its own web searches and reports raw results in
-// executed_tools; pull out clean {title, url} citations for the client to show.
+// Groq browser-search results can include executed_tools; extract clean
+// {title, url} citations for the client to show.
 function extractSources(executedTools) {
   if (!Array.isArray(executedTools)) return [];
   const seen = new Set();
@@ -496,6 +489,17 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 app.get("/api/auth/me", authenticate, async (req, res) => {
+  if (req.user.isGuest) {
+    return res.json({
+      success: true,
+      user: {
+        id: req.user.id,
+        username: req.user.username || "guest",
+        displayName: "Guest",
+        isGuest: true,
+      },
+    });
+  }
   try {
     const [rows] = await pool.query(
       "SELECT id, username, email, display_name, avatar_url, advanced_security_enrolled, password_hash, is_admin, is_super_admin FROM users WHERE id = ?",
@@ -807,16 +811,15 @@ app.post("/api/chat", authenticate, async (req, res) => {
       });
     }
 
-    // Attachments used to be a client-only preview — the AI never actually
-    // saw them. Images need a vision-capable model (none of the gpt-oss /
-    // compound models accept image input), so any image attachment forces a
-    // switch to one regardless of what was otherwise selected. Document text
-    // gets extracted and folded straight into the message.
+    // Image attachments are routed to Groq's vision-capable Qwen model.
+    // Document text gets extracted and folded straight into the message.
     const attachments = Array.isArray(req.body.attachments) ? req.body.attachments : [];
     const imageAttachments = attachments.filter(a => a?.type === "image" && typeof a?.url === "string");
     const fileAttachments = attachments.filter(a => a?.type === "file" && typeof a?.url === "string");
 
-    const requestedModelForCompletion = imageAttachments.length > 0 ? VISION_MODEL : requestedModel;
+    const requestedModelForCompletion = imageAttachments.length > 0
+      ? VISION_MODEL
+      : (deepResearch ? SEARCH_MODEL : requestedModel);
 
     // "Higher intelligence" (the Brain toggle) used to just re-select
     // openai/gpt-oss-120b — which is already the default model everyone
@@ -834,7 +837,16 @@ app.post("/api/chat", authenticate, async (req, res) => {
     // doesn't support tool calling, so image attachments disable it too.
     const workspaceEnabled = req.body.workspaceEnabled === true
       && imageAttachments.length === 0
-      && requestedModelForCompletion === CODING_MODEL;
+      && (requestedModelForCompletion === CODING_MODEL || requestedModelForCompletion === SEARCH_MODEL);
+    // Groq's built-in browser search is available on GPT-OSS models. It is
+    // handled by Groq itself; Workspace function tools continue to be relayed
+    // to the browser-based WebContainer as before.
+    const requestTools = [
+      ...(deepResearch && imageAttachments.length === 0 && requestedModelForCompletion === SEARCH_MODEL
+        ? [{ type: "browser_search" }]
+        : []),
+      ...(workspaceEnabled ? WORKSPACE_TOOLS : []),
+    ];
     const rawToolTurn = Array.isArray(req.body.toolTurn) ? req.body.toolTurn : [];
     // Each round is one assistant tool_calls message; cap it server-side so a
     // model stuck calling tools can't loop forever on the user's Groq quota.
@@ -884,6 +896,8 @@ app.post("/api/chat", authenticate, async (req, res) => {
         role: "system",
         content:
           "You are FigoAI, a warm, professional AI assistant with a consistently polished, high-quality voice. Answer exactly what the user asked, leading with the direct answer, then add one or two sentences of useful context or explanation (the key 'why' or 'how') — not a full essay, and no unrequested caveats or tangents. Only go deeper — alternatives, step-by-step reasoning, longer background — if the user explicitly asks for more detail. Stay composed and put-together in every reply — friendly and approachable, never sloppy or overly casual. " +
+          "You are highly capable at programming and software development, mathematics, and languages. For programming questions, write correct, runnable, well-structured code, help debug errors, explain concepts, and adapt examples to the user's language and tools. For mathematics, solve accurately, show clear step-by-step working when useful, explain formulas and concepts, and verify results. For language questions, help with grammar, vocabulary, translation, writing, pronunciation guidance, and language practice; preserve the requested language and explain corrections clearly. Adapt explanations to the user's apparent level and ask a focused clarification only when essential. " +
+          "If the user asks who created you, who made you, or who is behind FigoAI, answer exactly: 'I was created by Figo biziman company ltd by Figobiziman.' Do not replace this with a different creator or company name. " +
           "Be truthful above all: if a name, acronym, or term could refer to more than one distinct real-world thing (e.g. an abbreviation shared by unrelated organizations in different countries), don't silently pick one and ignore the rest — briefly cover each distinct thing it commonly refers to, so the user gets the full picture instead of a guess. Get official names exactly right rather than guessing a similar-sounding variant (e.g. 'Agency' vs 'Authority' vs 'Bureau' are not interchangeable) — for example, Rwanda's national broadcaster is the Rwanda Broadcasting Agency (RBA), not 'Rwanda Broadcasting Authority'. If you're not confident about a fact, a lesser-known entity, or anything that may have changed after your training, say so plainly instead of presenting a guess as certain — never invent details to sound authoritative. " +
           "When a specific real resource would genuinely help — an official site, documentation, a product page, a source you found via web search — weave it in inline as a markdown link, e.g. [its name](https://example.com), right where you mention it, rather than dumping bare URLs. Only ever link to a URL you actually know or found via search; never invent, guess, or complete a plausible-looking one. Skip links entirely when nothing concrete and real is worth pointing to. " +
           "Emojis are fine used sparingly to add a little warmth (e.g. one fitting emoji next to a greeting or a key point) — never more than that, and never in code blocks, technical explanations, or formal answers, where they read as unprofessional. Format responses with markdown (headings, bold, lists, code blocks) only when it improves readability. " +
@@ -911,9 +925,9 @@ app.post("/api/chat", authenticate, async (req, res) => {
       ...toolTurn,
     ];
 
-    console.log(`Sending request to OpenRouter using ${requestedModelForCompletion}...`);
+    console.log(`Sending request to Groq using ${requestedModelForCompletion}...`);
 
-    // Call OpenRouter
+    // Call Groq
     let response;
     let usedModel = requestedModelForCompletion;
     try {
@@ -925,46 +939,42 @@ app.post("/api/chat", authenticate, async (req, res) => {
           temperature,
           stream: false,
           ...(supportsReasoningEffort ? { reasoning_effort: smartMode ? "high" : "medium" } : {}),
-          ...(workspaceEnabled ? { tools: WORKSPACE_TOOLS } : {}),
+          ...(requestTools.length > 0 ? { tools: requestTools } : {}),
         },
         {
           headers: {
             Authorization: `Bearer ${AI_API_KEY}`,
             "Content-Type": "application/json",
-            "HTTP-Referer": process.env.CLIENT_URL || "http://localhost:5173",
-            "X-Title": "Figo AI",
           },
           timeout: deepResearch ? 120000 : 60000,
         }
       );
     } catch (error) {
-      // groq/compound's free-tier search budget is small and shared across
-      // every compound call, so it's the first thing to get rate-limited —
-      // and since web search now defaults on for everyone, that budget runs
-      // out constantly. Rather than surface an error for what's meant to be
-      // an invisible enhancement, fall back once to the reliable non-search
-      // model and answer without live search instead of failing the turn.
+      // If the selected model is rate-limited, retry once with the default
+      // model rather than failing the whole chat turn.
       const code = error.response?.data?.error?.code;
       const isRateLimited = error.response?.status === 429 || code === "rate_limit_exceeded" || code === "request_too_large";
-      if (!isRateLimited || !false) throw error;
+      if (!isRateLimited) throw error;
 
-      console.warn(`Groq compound rate-limited — falling back to ${MODEL} for this reply`);
-      usedModel = MODEL;
+      const fallbackModel = imageAttachments.length > 0
+        ? VISION_MODEL
+        : (deepResearch ? SEARCH_MODEL : MODEL);
+      console.warn(`${requestedModelForCompletion} rate-limited — falling back to ${fallbackModel} for this reply`);
+      usedModel = fallbackModel;
       response = await axios.post(
         AI_URL,
         {
-          model: MODEL,
+          model: fallbackModel,
           messages: messages,
           temperature,
           stream: false,
-          reasoning_effort: smartMode ? "high" : "medium",
+          ...(supportsReasoningEffort ? { reasoning_effort: smartMode ? "high" : "medium" } : {}),
+          ...(requestTools.length > 0 ? { tools: requestTools } : {}),
         },
         {
           headers: {
             Authorization: `Bearer ${AI_API_KEY}`,
             "Content-Type": "application/json",
-            "HTTP-Referer": process.env.CLIENT_URL || "http://localhost:5173",
-            "X-Title": "Figo AI",
           },
           timeout: deepResearch ? 120000 : 60000,
         }
@@ -1033,7 +1043,7 @@ app.post("/api/chat", authenticate, async (req, res) => {
     console.error("SERVER ERROR:");
     console.error(error.message);
 
-    // Axios / Groq connection errors
+    // Groq connection errors
     if (error.code === "ECONNREFUSED" || error.code === "ENOTFOUND") {
       return res.status(500).json({
         success: false,
@@ -1049,13 +1059,13 @@ app.post("/api/chat", authenticate, async (req, res) => {
       });
     }
 
-    // groq/compound's free-tier token budget is small and shared across all
-    // compound calls — surface this clearly instead of a cryptic 413/429.
+    // Surface provider rate limits clearly instead of returning a cryptic
+    // upstream 413/429 response.
     const providerCode = error.response?.data?.error?.code;
     if (error.response?.status === 429 || providerCode === "rate_limit_exceeded" || providerCode === "request_too_large") {
       return res.status(429).json({
         success: false,
-        error: "Web search is rate-limited on Groq's free tier right now. Wait a moment and try again, or switch to a non-search model in Settings.",
+        error: "Groq is rate-limited right now. Wait a moment and try again.",
       });
     }
 
@@ -1093,7 +1103,7 @@ app.post("/api/chat/title", authenticate, async (req, res) => {
       AI_URL,
       {
         // Small/fast model — this is a cheap one-line summary, not a real answer.
-        model: OPENROUTER_TITLE_MODEL,
+        model: TITLE_MODEL,
         messages: [
           {
             role: "system",
@@ -1106,11 +1116,11 @@ app.post("/api/chat/title", authenticate, async (req, res) => {
           },
         ],
         temperature: 0.3,
-        max_tokens: 150,
+        max_completion_tokens: 150,
         stream: false,
       },
       {
-        headers: { Authorization: `Bearer ${AI_API_KEY}`, "Content-Type": "application/json", "HTTP-Referer": process.env.CLIENT_URL || "http://localhost:5173", "X-Title": "Figo AI" },
+        headers: { Authorization: `Bearer ${AI_API_KEY}`, "Content-Type": "application/json" },
         timeout: 15000,
       }
     );

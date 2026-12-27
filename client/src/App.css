@@ -237,6 +237,8 @@
 .sidebar__footer{padding:12px 16px;border-top:1px solid rgba(255,255,255,.05);position:relative}
 .sidebar__user{display:flex;align-items:center;gap:8px;font-size:13px;color:#e2e8f0;width:100%;background:none;border:none;cursor:pointer;padding:6px;border-radius:10px;text-align:left;font-family:inherit;transition:background .15s}
 .sidebar__user:hover{background:rgba(255,255,255,.05)}
+.sidebar__user--login .sidebar__user-avatar{background:rgba(255,255,255,.10)}
+.sidebar__user--login:hover .sidebar__user-avatar{background:rgba(255,255,255,.16)}
 .sidebar__user-avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;overflow:hidden;flex-shrink:0}
 .sidebar__user-avatar .avatar-initial{font-size:14px}
 .sidebar__user span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

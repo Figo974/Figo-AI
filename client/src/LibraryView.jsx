@@ -102,5 +102,5 @@ export default function LibraryView({ user, chats, initialTab }) {
         </div>
       )}
     </div>
-  );
+);
 }

@@ -7,6 +7,18 @@ import { getToken, setToken, fetchCurrentUser } from "./api.js";
 const USER_KEY = "figoai_user";
 const ACCOUNTS_KEY = "figoai_accounts";
 
+async function createGuestProfile() {
+  const response = await fetch("/api/auth/guest", { method: "POST" });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.token || !data.user) {
+    throw new Error(data.error || "Could not start Figo AI. Please try again.");
+  }
+  setToken(data.token);
+  const guestProfile = { ...data.user, isGuest: true, displayName: "Guest" };
+  localStorage.setItem(USER_KEY, JSON.stringify(guestProfile));
+  return guestProfile;
+}
+
 function readCachedProfile() {
   try {
     return JSON.parse(localStorage.getItem(USER_KEY) || "null");
@@ -32,7 +44,7 @@ function buildProfile(authUser, cached) {
 // single "active" session tracked by figoai_token/figoai_user above.
 function readAccounts() {
   try {
-    return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]");
+    return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]").filter((account) => !account.user?.isGuest);
   } catch {
     return [];
   }
@@ -107,6 +119,11 @@ export default function Router() {
 
       const token = getToken();
       if (!token) {
+        try {
+          setUser(await createGuestProfile());
+        } catch (error) {
+          setOauthError(error.message || "Could not start Figo AI. Please try again.");
+        }
         setChecked(true);
         return;
       }
@@ -114,16 +131,29 @@ export default function Router() {
         const { user: authUser } = await fetchCurrentUser();
         const fullUser = buildProfile(authUser, readCachedProfile());
         setUser(fullUser);
-        setAccounts(upsertAccount(readAccounts(), token, fullUser));
+        if (!fullUser.isGuest) {
+          setAccounts(upsertAccount(readAccounts(), token, fullUser));
+        }
       } catch (err) {
         if (err.status === 401) {
           setToken(null);
           localStorage.removeItem(USER_KEY);
+          try {
+            setUser(await createGuestProfile());
+          } catch (guestError) {
+            setOauthError(guestError.message || "Could not start Figo AI. Please try again.");
+          }
         } else {
           // Server/DB hiccup, not a bad token — trust the cached session for now.
           const cached = readCachedProfile();
           if (cached) setUser(cached);
-          else setToken(null);
+          else {
+            try {
+              setUser(await createGuestProfile());
+            } catch (guestError) {
+              setOauthError(guestError.message || "Could not start Figo AI. Please try again.");
+            }
+          }
         }
       }
       setChecked(true);
@@ -150,6 +180,7 @@ export default function Router() {
     const guestProfile = { ...guestUser, isGuest: true, displayName: "Guest" };
     localStorage.setItem(USER_KEY, JSON.stringify(guestProfile));
     setUser(guestProfile);
+    setAddingAccount(false);
   }, []);
 
   const handleLogin = useCallback(({ token, user: authUser }) => {

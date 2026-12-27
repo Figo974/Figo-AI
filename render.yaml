@@ -14,16 +14,18 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: OPENROUTER_API_KEY
+      - key: GROQ_API_KEY
         sync: false
-      - key: OPENROUTER_GENERAL_MODEL
-        value: google/gemini-2.5-flash
-      - key: OPENROUTER_CODING_MODEL
-        value: anthropic/claude-sonnet-4
-      - key: OPENROUTER_TITLE_MODEL
-        value: google/gemini-2.5-flash
-      - key: GROQ_VOICE_API_KEY
-        sync: false
+      - key: GROQ_GENERAL_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_CODING_MODEL
+        value: qwen/qwen3.8-27b
+      - key: GROQ_TITLE_MODEL
+        value: llama-3.1-8b-instant
+      - key: GROQ_SEARCH_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_VISION_MODEL
+        value: qwen/qwen3.8-27b
       - key: GROQ_TTS_MODEL
         value: canopylabs/orpheus-v1-english
       - key: GROQ_TTS_VOICE

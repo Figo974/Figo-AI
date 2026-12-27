@@ -37,7 +37,7 @@ python knowledge/scripts/process_datasets.py
 python knowledge/scripts/build_index.py
 ```
 
-`process_datasets.py` normalizes OASST1, Dolly 15K, No Robots, Alpaca, and SQuAD to JSONL files. SQuAD rows preserve the question, supporting context, and reference answer. The script does not fine-tune OpenRouter/Groq models; Figo AI must retrieve matching records and include them as context when answering.
+`process_datasets.py` normalizes OASST1, Dolly 15K, No Robots, Alpaca, and SQuAD to JSONL files. SQuAD rows preserve the question, supporting context, and reference answer. The script does not fine-tune hosted Groq models; Figo AI must retrieve matching records and include them as context when answering.
 
 ## Sources and license reminders
 
@@ -51,7 +51,7 @@ Check each upstream dataset card and license before distributing or using these 
 
 ## Live chat integration (retrieval)
 
-FigoAI does not automatically fine-tune the hosted OpenRouter/Groq model by placing files in this folder. Instead, `server.js` uses the generated `index/lexical-index.json` to retrieve relevant records from the normalized `processed/*.jsonl` files and adds a small, relevant set to the request context. This is a lightweight retrieval-augmented generation (RAG) workflow. The raw Hugging Face data is preserved and never modified by the processing scripts.
+FigoAI does not automatically fine-tune the hosted Groq model by placing files in this folder. Instead, `server.js` uses the generated `index/lexical-index.json` to retrieve relevant records from the normalized `processed/*.jsonl` files and adds a small, relevant set to the request context. This is a lightweight retrieval-augmented generation (RAG) workflow. The raw Hugging Face data is preserved and never modified by the processing scripts.
 
 After downloading all raw data files, run:
 

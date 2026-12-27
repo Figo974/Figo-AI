@@ -4,7 +4,7 @@ The project is configured to run on a public Node.js host such as Render. The se
 
 ## Run locally
 
-1. Copy `.env.example` to `.env` and fill in the API, database, and Google OAuth values.
+1. Copy `.env.example` to `.env` and fill in `GROQ_API_KEY`, the database values, and Google OAuth values if Google sign-in is enabled.
 2. Install dependencies: `npm install` and `npm --prefix client install`.
 3. Build the frontend: `npm run build`.
 4. Start the server: `npm start`.
@@ -16,7 +16,7 @@ For development with Vite, use `npm run dev`. The Vite server binds to `0.0.0.0:
 
 1. Push the project to a private GitHub repository. Do not commit `.env` or API keys.
 2. In Render, create a new **Blueprint** and connect that repository. Render reads `render.yaml`.
-3. In the Render service's Environment settings, enter `OPENROUTER_API_KEY`, `GROQ_VOICE_API_KEY`, database connection values, and Google OAuth values if Google login is enabled.
+3. In the Render service's Environment settings, enter `GROQ_API_KEY`, database connection values, and Google OAuth values if Google login is enabled.
 4. After the first deployment, copy the public `https://...onrender.com` service URL into both `CLIENT_URL` and `SERVER_URL`, then redeploy.
 5. In Google OAuth settings, add the deployed domain to the authorized JavaScript origins and use the callback URL expected by `oauth.js` as an authorized redirect URI.
 6. Check `https://YOUR-SERVICE.onrender.com/api/health` for the public health response.

@@ -2115,7 +2115,7 @@ function DragDropOverlay({ onFiles }) {
 }
 
 const HEALTH_POLL_MS = 15000;
-const SMART_MODEL = 'google/gemini-2.5-flash';
+const SMART_MODEL = 'openai/gpt-oss-120b';
 const DEFAULT_ACCENT = '#a1a1aa';
 const CONTRAST_OPTIONS = [
   { value: 'standard', label: 'Standard' },
@@ -2190,8 +2190,8 @@ const DEGREE_OPTIONS = [
   { value: 'less', label: 'Less' },
 ];
 const MODEL_OPTIONS = [
-  { value: 'google/gemini-2.5-flash', label: 'Gemini — General questions' },
-  { value: 'anthropic/claude-sonnet-4', label: 'Claude — Coding' },
+  { value: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B — General & research' },
+  { value: 'qwen/qwen3.8-27b', label: 'Qwen 3.8 27B — Coding & images' },
 ];
 const SPEED_OPTIONS = [
   { value: 0.8, label: 'Slow' },
@@ -2290,13 +2290,20 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   const [settings, setSettings] = useState(() => {
     const saved = localStorage.getItem('figoai_settings');
     const parsed = saved ? JSON.parse(saved) : {
-      model: 'google/gemini-2.5-flash', temperature: 0.7,
+      model: 'openai/gpt-oss-120b', temperature: 0.7,
       notifyResponses: { push: false }, notifySecurity: { email: false },
       contrast: 'standard', accentColor: DEFAULT_ACCENT, language: 'auto', smartMode: false, dictationEnabled: true,
       tone: 'default', traits: { warmth: 'default', enthusiasm: 'default', formatting: 'default', emoji: 'default' },
       customInstructions: '', nickname: '', occupation: '', aboutMore: '', memoryEnabled: true, defaultWebSearch: true,
       voiceEnabled: false, voiceURI: '', voiceRate: 1,
     };
+    if (!MODEL_OPTIONS.some(option => option.value === parsed.model)) {
+      parsed.model = SMART_MODEL;
+    }
+    // Migrate saved model IDs from the previous provider to a supported Groq model.
+    if (!MODEL_OPTIONS.some(option => option.value === parsed.model)) {
+      parsed.model = SMART_MODEL;
+    }
     // One-time migration: web search used to default to off. Force it on for
     // installs that already had settings saved under the old default, once —
     // after that, whatever the user picks in Settings sticks.
@@ -2911,12 +2918,18 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
           <button onClick={()=>setSidebarOpen(true)} title="Recents"><Icons.MessageSquare size={18}/></button>
           <div className="sidebar-rail__spacer"></div>
           <div className="sidebar-rail__user" ref={railUserMenuRef}>
-            <button className="sidebar-rail__avatar" onClick={()=>setShowUserMenu(v=>!v)} title={user.displayName||user.username}>
-              <div className="sidebar__user-avatar" style={{background:getAvatarColor(user.displayName||user.username)}}>
-                {user.avatarUrl ? <img src={user.avatarUrl} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover'}}/> : <span className="avatar-initial">{getAvatarInitial(user.displayName||user.username)}</span>}
-              </div>
+            <button
+              className="sidebar-rail__avatar"
+              onClick={()=>user.isGuest ? onAddAccount() : setShowUserMenu(v=>!v)}
+              title={user.isGuest ? "Log in" : (user.displayName||user.username)}
+            >
+              {user.isGuest ? <Icons.User size={18}/> : (
+                <div className="sidebar__user-avatar" style={{background:getAvatarColor(user.displayName||user.username)}}>
+                  {user.avatarUrl ? <img src={user.avatarUrl} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover'}}/> : <span className="avatar-initial">{getAvatarInitial(user.displayName||user.username)}</span>}
+                </div>
+              )}
             </button>
-            {showUserMenu && (
+            {showUserMenu && !user.isGuest && (
               <UserMenu
                 rail
                 user={user}
@@ -3001,13 +3014,20 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
           )}
         </div>
         <div className="sidebar__footer" ref={userMenuRef}>
-          <button className="sidebar__user" onClick={()=>setShowUserMenu(v=>!v)}>
-            <div className="sidebar__user-avatar" style={{background:getAvatarColor(user.displayName||user.username)}}>
-              {user.avatarUrl ? <img src={user.avatarUrl} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover'}}/> : <span className="avatar-initial">{getAvatarInitial(user.displayName||user.username)}</span>}
-            </div>
-            <span>{user.displayName||user.username}</span>
-          </button>
-          {showUserMenu && (
+          {user.isGuest ? (
+            <button className="sidebar__user sidebar__user--login" type="button" onClick={onAddAccount}>
+              <div className="sidebar__user-avatar"><Icons.User size={17}/></div>
+              <span>Log in</span>
+            </button>
+          ) : (
+            <button className="sidebar__user" onClick={()=>setShowUserMenu(v=>!v)}>
+              <div className="sidebar__user-avatar" style={{background:getAvatarColor(user.displayName||user.username)}}>
+                {user.avatarUrl ? <img src={user.avatarUrl} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover'}}/> : <span className="avatar-initial">{getAvatarInitial(user.displayName||user.username)}</span>}
+              </div>
+              <span>{user.displayName||user.username}</span>
+            </button>
+          )}
+          {showUserMenu && !user.isGuest && (
             <UserMenu
               user={user}
               accounts={accounts}

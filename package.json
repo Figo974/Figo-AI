@@ -1,7 +1,7 @@
 {
   "name": "figoai-server",
   "private": true,
-  "description": "FigoAI backend — Express API for OpenRouter chat, Groq voice, and PostgreSQL-backed user accounts",
+  "description": "FigoAI backend — Express API for Groq AI chat and voice, and PostgreSQL-backed user accounts",
   "engines": {
     "node": ">=18.0.0"
   },
@@ -26,7 +26,7 @@
     "word-extractor": "^1.0.4"
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "concurrently": "^9.2.5"
   },
   "version": "1.0.0",
   "main": "server.js",
