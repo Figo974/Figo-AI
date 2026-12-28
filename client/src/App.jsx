@@ -2315,8 +2315,13 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   });
   const effectiveTheme = 'dark';
   const [chats, setChats] = useState(() => {
-    const saved = localStorage.getItem(chatsKey);
-    return saved ? JSON.parse(saved) : [];
+    if (user.isGuest) return [];
+    try {
+      const saved = localStorage.getItem(chatsKey);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
   });
   const [activeChat, setActiveChat] = useState(null);
   const [activeView, setActiveView] = useState('chat'); // 'chat' | 'images' | 'library' | 'projects' | 'admin'
@@ -2383,7 +2388,15 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   }, []);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({behavior:"smooth"}); }, [messages, loading]);
-  useEffect(() => { localStorage.setItem(chatsKey, JSON.stringify(chats)); }, [chats, chatsKey]);
+  useEffect(() => {
+    if (user.isGuest) {
+      // Guest conversations exist only in the current page session; never
+      // persist them in browser storage or expose them as Recents.
+      localStorage.removeItem(chatsKey);
+      return;
+    }
+    localStorage.setItem(chatsKey, JSON.stringify(chats));
+  }, [chats, chatsKey, user.isGuest]);
   useEffect(() => { localStorage.setItem('figoai_settings', JSON.stringify(settings)); }, [settings]);
 
   // "Recents" used to live only in this browser's localStorage — mirror it to
@@ -2396,6 +2409,11 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   // clobber the server with an incomplete local list.
   const chatsSyncedRef = useRef(false);
   useEffect(() => {
+    if (user.isGuest) {
+      chatsSyncedRef.current = false;
+      localStorage.removeItem(chatsKey);
+      return;
+    }
     listChats().then((serverChats) => {
       let merged;
       setChats((prev) => {
@@ -2416,32 +2434,32 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   }, []);
 
   useEffect(() => {
-    if (!chatsSyncedRef.current) return;
+    if (user.isGuest || !chatsSyncedRef.current) return;
     const t = setTimeout(() => { syncChats(chats).catch(() => {}); }, 1200);
     return () => clearTimeout(t);
   }, [chats]);
 
   // Auto-save current conversation
   useEffect(() => {
-    if (activeChat && messages.length > 0) {
+    if (!user.isGuest && activeChat && messages.length > 0) {
       setChats(prev => prev.map(c => c.id === activeChat ? { ...c, messages, updatedAt: new Date().toISOString() } : c));
     }
-  }, [messages]);
+  }, [messages, activeChat, user.isGuest]);
 
   // Auto-create chat if sending first message without active chat
   useEffect(() => {
-    if (!activeChat && messages.length === 1) {
+    if (!user.isGuest && !activeChat && messages.length === 1) {
       const newChat = { id: Date.now(), title: fallbackTitle(messages[0].content), messages: [...messages], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       setChats(prev => [newChat, ...prev]);
       setActiveChat(newChat.id);
     }
-  }, [messages.length]);
+  }, [messages.length, activeChat, user.isGuest]);
 
   // Wait until the 2nd turn lands before naming the chat — a lone opening
   // message ("Hi", "quick question") rarely reveals the real topic; by turn
   // 2 it usually has. Same trick ChatGPT uses to name new chats, just timed later.
   useEffect(() => {
-    if (!activeChat || messages.length !== 4) return;
+    if (user.isGuest || !activeChat || messages.length !== 4) return;
     const lastMsg = messages[messages.length - 1];
     if (lastMsg?.role !== 'assistant' || lastMsg.isError) return;
     const userTurns = messages.filter(m => m.role === 'user').map(m => m.content).join('\n');
@@ -2653,7 +2671,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
       const key = e.key.toLowerCase();
       if (e.shiftKey && key === 'o') { e.preventDefault(); createNewChat(); }
       else if (e.shiftKey && key === 's') { e.preventDefault(); setSidebarOpen(v => !v); }
-      else if (!e.shiftKey && key === 'k') { e.preventDefault(); setShowSearchModal(true); }
+      else if (!user.isGuest && !e.shiftKey && key === 'k') { e.preventDefault(); setShowSearchModal(true); }
       else if (!e.shiftKey && e.key === ',') { e.preventDefault(); setShowSettings(true); }
     };
     document.addEventListener('keydown', handleShortcut);
@@ -2663,7 +2681,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   const deleteChat = (chatId) => {
     setChats(prev => prev.filter(c => c.id !== chatId));
     if(activeChat === chatId) { setActiveChat(null); setMessages([]); setAttachments([]); }
-    deleteServerChat(chatId).catch(() => {});
+    if (!user.isGuest) deleteServerChat(chatId).catch(() => {});
   };
 
   const handleDeleteWithConfirm = (chat) => setDeleteTarget(chat);
@@ -2698,7 +2716,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
     setActiveChat(null);
     setMessages([]);
     setAttachments([]);
-    clearServerChats().catch(() => {});
+    if (!user.isGuest) clearServerChats().catch(() => {});
   };
 
   const openLibraryTab = (tab) => {
@@ -2760,7 +2778,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
     setLoading(true);
     try {
       const priorMessages = messages.slice(0, messages.indexOf(msg));
-      const r = await sendMessage("Regenerate your last reply, with a fresh take.", {temperature:settings.temperature, model:getModel(), deepResearch:researchMode==='deep', language:settings.language, personalization:getPersonalization(), history: toHistoryPayload(priorMessages), smart:!!settings.smartMode});
+      const r = await sendMessage("Regenerate your last reply, with a fresh take.", {temperature:settings.temperature, model:getModel(), deepResearch:researchMode==='deep', webSearch:!!settings.defaultWebSearch, language:settings.language, personalization:getPersonalization(), history: toHistoryPayload(priorMessages), smart:!!settings.smartMode});
       setMessages(prev => prev.map(m => m===msg ? {...m, content:r.reply, sources:r.sources, images:r.images, isError:false} : m));
       if (settings.voiceEnabled) speakReply(r.reply, settings);
     } catch (err) {
@@ -2789,7 +2807,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
     setLoading(true);
 
     setTimeout(async () => {
-      const baseArgs = {temperature:settings.temperature, model:getModel(), deepResearch:researchMode==='deep', language:settings.language, personalization:getPersonalization(), history: toHistoryPayload(priorMessages), smart:!!settings.smartMode, attachments:userMsg.attachments, workspaceEnabled: workspaceOpen};
+      const baseArgs = {temperature:settings.temperature, model:getModel(), deepResearch:researchMode==='deep', webSearch:!!settings.defaultWebSearch, language:settings.language, personalization:getPersonalization(), history: toHistoryPayload(priorMessages), smart:!!settings.smartMode, attachments:userMsg.attachments, workspaceEnabled: workspaceOpen};
       try {
         let toolTurn = [];
         let rounds = 0;
@@ -2914,7 +2932,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
             <img src="/logo-mark.png" alt="FigoAI" />
           </button>
           <button onClick={createNewChat} title="New conversation"><Icons.Plus size={18}/></button>
-          <button onClick={()=>setShowSearchModal(true)} title="Search chats"><Icons.Search size={18}/></button>
+          <button onClick={()=>setShowSearchModal(true)} title={user.isGuest ? "Sign in to search saved chats" : "Search chats"} disabled={user.isGuest}><Icons.Search size={18}/></button>
           <button onClick={()=>setSidebarOpen(true)} title="Recents"><Icons.MessageSquare size={18}/></button>
           <div className="sidebar-rail__spacer"></div>
           <div className="sidebar-rail__user" ref={railUserMenuRef}>
@@ -2949,7 +2967,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
         <div className="sidebar__header">
           <div className="sidebar__logo"><img src="/logo-mark.png" alt="" /><span>FigoAI</span></div>
           <div className="sidebar__header-actions">
-            <button onClick={()=>setShowSearchModal(true)} title="Search chats"><Icons.Search size={16}/></button>
+            <button onClick={()=>setShowSearchModal(true)} title={user.isGuest ? "Sign in to search saved chats" : "Search chats"} disabled={user.isGuest}><Icons.Search size={16}/></button>
             <button onClick={()=>setSidebarOpen(false)} title="Close sidebar"><Icons.SidebarClose size={16}/></button>
           </div>
         </div>
@@ -2996,7 +3014,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
               </div>
             </div>
           ))}
-          {chats.length===0 && <div className="no-chats"><Icons.MessageSquare/><p>No conversations</p><span>Start chatting to save</span></div>}
+          {chats.length===0 && <div className="no-chats"><Icons.MessageSquare/><p>{user.isGuest ? "Guest session" : "No conversations"}</p><span>{user.isGuest ? "Sign in to save chats in Recents" : "Start chatting to save"}</span></div>}
           {chats.some(c=>c.archived) && (
             <>
               <button className="sidebar__section-label" onClick={()=>setShowArchived(v=>!v)}>

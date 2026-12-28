@@ -162,14 +162,14 @@ export async function deleteAccount(password) {
   return res.json();
 }
 
-export async function sendMessage(message, { temperature, model, deepResearch, language, personalization, history, smart, attachments, workspaceEnabled, toolTurn } = {}) {
+export async function sendMessage(message, { temperature, model, deepResearch, webSearch, language, personalization, history, smart, attachments, workspaceEnabled, toolTurn } = {}) {
   const res = await fetch(`${API_BASE}/chat`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${getToken()}`,
     },
-    body: JSON.stringify({ message, temperature, model, deepResearch, language, personalization, history, smart, attachments, workspaceEnabled, toolTurn }),
+    body: JSON.stringify({ message, temperature, model, deepResearch, webSearch, language, personalization, history, smart, attachments, workspaceEnabled, toolTurn }),
   });
   if (!res.ok) throw await parseError(res, 'Failed to send message');
   const data = await res.json();

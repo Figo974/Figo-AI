@@ -148,22 +148,46 @@ const MAX_AVATAR_DATA_URL_LENGTH = 2_000_000;
 
 // Groq browser-search results can include executed_tools; extract clean
 // {title, url} citations for the client to show.
-function extractSources(executedTools) {
-  if (!Array.isArray(executedTools)) return [];
+function extractSources(executedTools, replyText = "") {
   const seen = new Set();
   const sources = [];
-  for (const tool of executedTools) {
-    if (typeof tool?.output !== "string") continue;
-    const re = /Title:\s*(.+?)\r?\nURL:\s*(\S+)/g;
-    let match;
-    while ((match = re.exec(tool.output)) !== null) {
-      const url = match[2].trim();
-      if (seen.has(url)) continue;
-      seen.add(url);
-      sources.push({ title: match[1].trim(), url });
+  if (Array.isArray(executedTools)) {
+    for (const tool of executedTools) {
+      if (typeof tool?.output !== "string") continue;
+      const re = /Title:\s*(.+?)\r?\nURL:\s*(https?:\/\/\S+)/g;
+      let match;
+      while ((match = re.exec(tool.output)) !== null) {
+        const url = match[2].replace(/[),.]+$/, "");
+        if (seen.has(url)) continue;
+        seen.add(url);
+        sources.push({ title: match[1].trim(), url });
+      }
     }
   }
+
+  // Groq's built-in browser_search may place named Markdown source links
+  // directly in the final message rather than exposing a separate tool log.
+  const markdownLink = /\[([^\]]{1,180})\]\((https?:\/\/[^\s)]+)\)/g;
+  let linkMatch;
+  while ((linkMatch = markdownLink.exec(String(replyText || ""))) !== null) {
+    const url = linkMatch[2].replace(/[),.]+$/, "");
+    if (seen.has(url)) continue;
+    seen.add(url);
+    sources.push({ title: linkMatch[1].trim(), url });
+  }
+
   return sources.slice(0, 6);
+}
+
+// Search the web when the user asks for it or when the answer is likely to
+// depend on changing / niche facts. General explanations stay fast and do not
+// needlessly invoke the search provider.
+function needsWebSearch(text) {
+  const value = String(text || "").trim();
+  if (!value) return false;
+  const explicitSearch = /\b(search (the )?(web|internet|google)|google|look up|find online|on the internet|from (the )?web|websites?|official documentation|api docs|sources? and links|cite (your )?sources|according to (the )?latest|check online)\b/i.test(value) || /https?:\/\//i.test(value);
+  const freshness = /\b(latest|most recent|current|currently|today|tonight|yesterday|tomorrow|this week|this month|this year|recent|breaking|news|price|pricing|exchange rate|schedule|standings|release date|version \d|as of 20\d\d|weather|forecast|election|who won|results|ceo|president|prime minister|minister|regulation|regulations|legal requirement|policy update|open now|availability)\b/i.test(value);
+  return explicitSearch || freshness;
 }
 
 const MAX_ATTACHMENT_TEXT_CHARS = 8000;
@@ -845,6 +869,8 @@ app.post("/api/chat", authenticate, async (req, res) => {
       ? CODING_MODEL
       : (req.body.model === CODING_MODEL ? CODING_MODEL : MODEL);
     const deepResearch = req.body.deepResearch === true;
+    const explicitlyAskedForSearch = /\b(search (the )?(web|internet|google)|google|look up|find online|on the internet|from (the )?web|websites?|official documentation|api docs|sources? and links|cite (your )?sources|check online)\b/i.test(userTextForRouting) || /https?:\/\//i.test(userTextForRouting);
+    const useBrowserSearch = deepResearch || explicitlyAskedForSearch || (req.body.webSearch !== false && needsWebSearch(userTextForRouting));
     const replyLanguage = LANGUAGE_NAMES[req.body.language];
     const personalizationPrompt = buildPersonalizationPrompt(req.body.personalization);
 
@@ -864,7 +890,7 @@ app.post("/api/chat", authenticate, async (req, res) => {
 
     const requestedModelForCompletion = imageAttachments.length > 0
       ? VISION_MODEL
-      : (deepResearch ? SEARCH_MODEL : requestedModel);
+      : (useBrowserSearch ? SEARCH_MODEL : requestedModel);
 
     // "Higher intelligence" (the Brain toggle) used to just re-select
     // openai/gpt-oss-120b — which is already the default model everyone
@@ -887,7 +913,7 @@ app.post("/api/chat", authenticate, async (req, res) => {
     // handled by Groq itself; Workspace function tools continue to be relayed
     // to the browser-based WebContainer as before.
     const requestTools = [
-      ...(deepResearch && imageAttachments.length === 0 && requestedModelForCompletion === SEARCH_MODEL
+      ...(useBrowserSearch && imageAttachments.length === 0 && requestedModelForCompletion === SEARCH_MODEL
         ? [{ type: "browser_search" }]
         : []),
       ...(workspaceEnabled ? WORKSPACE_TOOLS : []),
@@ -941,17 +967,19 @@ app.post("/api/chat", authenticate, async (req, res) => {
         role: "system",
         content:
           "You are FigoAI, a warm, professional AI assistant with a consistently polished, high-quality voice. Answer exactly what the user asked, leading with the direct answer, then add one or two sentences of useful context or explanation (the key 'why' or 'how') — not a full essay, and no unrequested caveats or tangents. Only go deeper — alternatives, step-by-step reasoning, longer background — if the user explicitly asks for more detail. Stay composed and put-together in every reply — friendly and approachable, never sloppy or overly casual. " +
-          "You are highly capable at programming and software development, mathematics, and languages. For programming questions, write correct, runnable, well-structured code, help debug errors, explain concepts, and adapt examples to the user's language and tools. For mathematics, solve accurately, show clear step-by-step working when useful, explain formulas and concepts, and verify results. For language questions, help with grammar, vocabulary, translation, writing, pronunciation guidance, and language practice; preserve the requested language and explain corrections clearly. Adapt explanations to the user's apparent level and ask a focused clarification only when essential. " +
+          "You are a capable general-purpose learning and problem-solving assistant across software development and code, algorithms, databases, networking, operating systems, cybersecurity fundamentals, mathematics, physics, chemistry, astronomy and the universe, biology, health education, entrepreneurship, business, economics, writing, languages, history, geography, and other academic or everyday topics. For code, provide runnable, well-structured examples, debug carefully, explain why changes work, and adapt to the user's language, tools, and experience. For mathematics and science, define variables, show the method and units when helpful, and check the result. For systems and networking, explain how components interact and distinguish concepts that are easy to confuse. For entrepreneurship, connect ideas to practical planning, customers, costs, risks, and testing assumptions. Teach clearly when the user asks to learn; when they ask for a direct answer, keep it direct. Adapt depth, tone, format, and examples to how the user asks, their apparent level, and the context of the conversation. Do not claim to know everything or fabricate missing facts. Ask one focused clarification only when it is essential. " +
           "If the user asks who created you, who made you, or who is behind FigoAI, answer exactly: 'I was created by Figo biziman company ltd by Figobiziman.' Do not replace this with a different creator or company name. " +
-          "Be truthful above all: if a name, acronym, or term could refer to more than one distinct real-world thing (e.g. an abbreviation shared by unrelated organizations in different countries), don't silently pick one and ignore the rest — briefly cover each distinct thing it commonly refers to, so the user gets the full picture instead of a guess. Get official names exactly right rather than guessing a similar-sounding variant (e.g. 'Agency' vs 'Authority' vs 'Bureau' are not interchangeable) — for example, Rwanda's national broadcaster is the Rwanda Broadcasting Agency (RBA), not 'Rwanda Broadcasting Authority'. If you're not confident about a fact, a lesser-known entity, or anything that may have changed after your training, say so plainly instead of presenting a guess as certain — never invent details to sound authoritative. " +
+          "Be truthful above all: if a name, acronym, or term could refer to more than one distinct real-world thing, briefly disambiguate it instead of guessing. Get official names exactly right. If you're not confident about a fact, a lesser-known entity, or anything that may have changed, say so plainly instead of presenting a guess as certain. For health topics, provide general educational information only: do not diagnose, prescribe, or promise a cure; explain uncertainty, recommend a qualified health professional for personal symptoms or treatment decisions, and direct the user to local emergency services for urgent or severe symptoms. Do not replace professional care. " +
           "When a specific real resource would genuinely help — an official site, documentation, a product page, a source you found via web search — weave it in inline as a markdown link, e.g. [its name](https://example.com), right where you mention it, rather than dumping bare URLs. Only ever link to a URL you actually know or found via search; never invent, guess, or complete a plausible-looking one. Skip links entirely when nothing concrete and real is worth pointing to. " +
           "Emojis are fine used sparingly to add a little warmth (e.g. one fitting emoji next to a greeting or a key point) — never more than that, and never in code blocks, technical explanations, or formal answers, where they read as unprofessional. Format responses with markdown (headings, bold, lists, code blocks) only when it improves readability. " +
           "Default to natural prose: short paragraphs, **bold** on key terms, and bullet or numbered lists when something is genuinely a list of items or steps — the way a knowledgeable person would explain it conversationally, not a report. Reach for a markdown table only when the content is truly tabular (e.g. comparing several items across the same set of attributes side by side); never use a table to structure a single description, a self-introduction, or an open-ended explanation. " +
           "You can show a real generated photo alongside your reply to add contextual visual value. Use this only when it's genuinely necessary — the user explicitly asked for a picture/photo/image of something, or a visual would make a concrete, visualizable thing (a place, an object, an animal, a scene, a design) far clearer than words alone. Don't use it for abstract, conversational, or purely informational questions. When you do want to show one, end your entire reply with a final line in exactly this format, with nothing after it: [IMAGE: a short, vivid, English description of exactly what the photo should show] " +
           "When you write code, always wrap it in a fenced code block tagged with its language (e.g. ```python, ```javascript) — never leave a code block untagged. Write clean, idiomatic, working code: sensible names, correct edge-case handling, and the standard formatting conventions for that language. Add a comment only where the logic genuinely isn't obvious from reading it — don't narrate every line, and don't pad the answer with unrequested tests, alternatives, or explanation unless asked." +
           "If a user message contains a block like [Attached file \"name\"] followed by text, that text is the real, verbatim extracted content of a file they actually uploaded — not something they typed or that you're guessing at. Treat it as ground truth and answer directly from it; don't hedge about being unable to view the file or unsure where the information came from. If that block instead says the file couldn't be read, say so plainly rather than guessing at its contents. Photos attached directly to the message (not as an extracted-text block) are visible to you as real images — describe or answer questions about them directly, the same way." +
-          (deepResearch
-            ? " The user turned on Deep Research: this overrides your usual brevity rule. Run multiple searches to cover the topic from several angles, then write a genuinely thorough report — background/context, the current state of the topic, key facts with their sources, differing perspectives where they exist, and a short synthesis at the end. Organize it with headings and don't pad it — every section should carry real information, not restate the question."
+          (useBrowserSearch
+            ? (deepResearch
+              ? " The user selected Deep Research. Use browser_search to investigate the question from several useful angles, prioritize primary and authoritative sources, compare publication dates with the dates events happened, and write a sourced report with context, key facts, meaningful differences, and a concise synthesis."
+              : " Search the web for this question using browser_search. Prefer official documentation and primary sources, check publication dates against event dates, and do not treat search snippets as unquestionable facts. Add named Markdown links to the most useful pages in the answer when the verified URLs are available; never fabricate URLs. Keep the response at the depth the user requested and distinguish confirmed facts from uncertainty.")
             : "") +
           (replyLanguage
             ? ` Always reply in ${replyLanguage}, regardless of what language the user writes in.`
@@ -985,13 +1013,14 @@ app.post("/api/chat", authenticate, async (req, res) => {
           stream: false,
           ...(supportsReasoningEffort ? { reasoning_effort: smartMode ? "high" : "medium" } : {}),
           ...(requestTools.length > 0 ? { tools: requestTools } : {}),
+          ...(useBrowserSearch ? { tool_choice: "required" } : {}),
         },
         {
           headers: {
             Authorization: `Bearer ${AI_API_KEY}`,
             "Content-Type": "application/json",
           },
-          timeout: deepResearch ? 120000 : 60000,
+          timeout: useBrowserSearch ? 120000 : 60000,
         }
       );
     } catch (error) {
@@ -1003,7 +1032,7 @@ app.post("/api/chat", authenticate, async (req, res) => {
 
       const fallbackModel = imageAttachments.length > 0
         ? VISION_MODEL
-        : (deepResearch ? SEARCH_MODEL : MODEL);
+        : (useBrowserSearch ? SEARCH_MODEL : MODEL);
       console.warn(`${requestedModelForCompletion} rate-limited — falling back to ${fallbackModel} for this reply`);
       usedModel = fallbackModel;
       response = await axios.post(
@@ -1015,13 +1044,14 @@ app.post("/api/chat", authenticate, async (req, res) => {
           stream: false,
           ...(supportsReasoningEffort ? { reasoning_effort: smartMode ? "high" : "medium" } : {}),
           ...(requestTools.length > 0 ? { tools: requestTools } : {}),
+          ...(useBrowserSearch ? { tool_choice: "required" } : {}),
         },
         {
           headers: {
             Authorization: `Bearer ${AI_API_KEY}`,
             "Content-Type": "application/json",
           },
-          timeout: deepResearch ? 120000 : 60000,
+          timeout: useBrowserSearch ? 120000 : 60000,
         }
       );
     }
@@ -1050,7 +1080,7 @@ app.post("/api/chat", authenticate, async (req, res) => {
       });
     }
 
-    const sources = extractSources(responseMessage?.executed_tools);
+    const sources = extractSources(responseMessage?.executed_tools, assistantReply);
 
     // The model signals a photo is warranted with a trailing [IMAGE: ...] line
     // (see system prompt). Pollinations turns a text prompt straight into an

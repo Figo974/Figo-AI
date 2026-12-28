@@ -117,6 +117,15 @@ export default function Router() {
       if (fragment.resetToken) setResetToken(fragment.resetToken);
       if (fragment.familyInviteToken) setFamilyInviteToken(fragment.familyInviteToken);
 
+      // Password-reset links should open the reset screen directly instead of
+      // creating an anonymous guest session behind that screen.
+      if (fragment.resetToken) {
+        setToken(null);
+        localStorage.removeItem(USER_KEY);
+        setChecked(true);
+        return;
+      }
+
       const token = getToken();
       if (!token) {
         try {
@@ -184,6 +193,7 @@ export default function Router() {
   }, []);
 
   const handleLogin = useCallback(({ token, user: authUser }) => {
+    setResetToken(null);
     setToken(token);
     const fullUser = buildProfile(authUser, null);
     localStorage.setItem(USER_KEY, JSON.stringify(fullUser));
@@ -238,7 +248,7 @@ export default function Router() {
   if (!checked) return null;
 
   if (resetToken) {
-    return <Login onLogin={handleLogin} onGuest={handleGuest} />;
+    return <Login onLogin={handleLogin} onGuest={handleGuest} resetToken={resetToken} onResetDone={() => setResetToken(null)} />;
   }
 
   if (!user || addingAccount) {
