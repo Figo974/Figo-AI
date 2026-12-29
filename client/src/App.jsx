@@ -6,7 +6,7 @@ import {
   enrollAdvancedSecurity, unenrollAdvancedSecurity,
   sendFamilyInvite, listFamily, cancelFamilyInvite, removeFamilyLink,
   updateUsername, updateDisplayName, updateAvatar, updateEmail, deleteAccount,
-  listChats, syncChats, deleteServerChat, clearServerChats,
+  listChats, syncChats, deleteServerChat, clearServerChats, getToken,
 } from "./api.js";
 import { startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { Icons } from "./icons.jsx";
@@ -302,7 +302,7 @@ function UserMenu({ user, accounts, onSwitchAccount, onProfile, onSettings, onAd
       <div className="user-menu__divider"></div>
       <button onClick={onProfile}><Icons.User size={16}/> Profile</button>
       <button onClick={onSettings}><Icons.Settings size={16}/> Settings</button>
-      {user.isAdmin && <button onClick={onAdmin}><Icons.Shield size={16}/> Admin dashboard</button>}
+      {user.isAdmin && <button onClick={onAdmin}><Icons.Shield size={16}/> {user.isSuperAdmin ? "Super Admin console" : "Admin dashboard"}</button>}
       <button onClick={onAddAccount}><Icons.Plus size={16}/> {user?.isGuest ? "Log in for better answers" : "Add account"}</button>
       <div className="user-menu__divider"></div>
       <button className="user-menu__logout" onClick={onLogout}><Icons.Logout size={16}/> Log out</button>
@@ -2268,6 +2268,103 @@ async function speakReply(text, settings) {
   window.speechSynthesis.speak(utterance);
 }
 
+function SupportView({ user, onSignIn }) {
+  const [subject, setSubject] = useState("");
+  const [message, setMessage] = useState("");
+  const [tickets, setTickets] = useState([]);
+  const [loadingTickets, setLoadingTickets] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const loadTickets = useCallback(async () => {
+    if (user?.isGuest) return;
+    setLoadingTickets(true);
+    try {
+      const response = await fetch("/api/support/my-tickets", {
+        headers: { Authorization: `Bearer ${getToken()}` },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not load your support requests.");
+      setTickets(data.tickets || []);
+    } catch (err) {
+      setError(err.message || "Could not load your support requests.");
+    } finally {
+      setLoadingTickets(false);
+    }
+  }, [user?.isGuest]);
+
+  useEffect(() => { loadTickets(); }, [loadTickets]);
+
+  const submitTicket = async (event) => {
+    event.preventDefault();
+    setError("");
+    setSuccess("");
+    if (subject.trim().length < 4 || message.trim().length < 10) {
+      setError("Add a subject (at least 4 characters) and explain the issue (at least 10 characters).");
+      return;
+    }
+    setSending(true);
+    try {
+      const response = await fetch("/api/support/tickets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ subject: subject.trim(), message: message.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not send your request.");
+      setSubject("");
+      setMessage("");
+      setSuccess(`Your request #${data.id} was sent to FigoAI Support.`);
+      await loadTickets();
+    } catch (err) {
+      setError(err.message || "Could not send your request.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <section className="support-view">
+      <div className="support-view__heading">
+        <div className="support-view__eyebrow"><Icons.HelpCircle size={16}/> FigoAI Help Centre</div>
+        <h1>How can we help?</h1>
+        <p>Send a support request and follow its status from your account.</p>
+      </div>
+      {user?.isGuest ? (
+        <div className="support-view__card support-view__signin">
+          <Icons.User size={28}/>
+          <h2>Sign in to contact support</h2>
+          <p>Support requests are linked to your account so our team can reply to the right person.</p>
+          <button type="button" onClick={onSignIn}>Sign in</button>
+        </div>
+      ) : (
+        <>
+          <form className="support-view__card support-view__form" onSubmit={submitTicket}>
+            <div className="support-view__card-title"><Icons.MessageSquare size={19}/><h2>Contact support</h2></div>
+            <label htmlFor="support-subject">Subject</label>
+            <input id="support-subject" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={180} placeholder="What do you need help with?" required />
+            <label htmlFor="support-message">Tell us more</label>
+            <textarea id="support-message" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={5000} rows={6} placeholder="Describe what happened and what you expected..." required />
+            {error && <p className="support-view__message support-view__message--error">{error}</p>}
+            {success && <p className="support-view__message support-view__message--success">{success}</p>}
+            <div className="support-view__form-footer"><span>{message.length}/5000</span><button type="submit" disabled={sending}>{sending ? "Sending…" : "Send request"}</button></div>
+          </form>
+          <div className="support-view__card support-view__history">
+            <div className="support-view__card-title"><Icons.MessageSquare size={19}/><h2>Your support requests</h2></div>
+            {loadingTickets ? <p className="support-view__muted">Loading requests…</p> : tickets.length === 0 ? <p className="support-view__muted">You have not sent a support request yet.</p> : tickets.map((ticket) => (
+              <article className="support-view__ticket" key={ticket.id}>
+                <div><strong>#{ticket.id} · {ticket.subject}</strong><p>{ticket.message}</p><small>{new Date(ticket.created_at).toLocaleString()}</small></div>
+                <span className={`support-view__status support-view__status--${ticket.status}`}>{ticket.status.replace("_", " ")}</span>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccount, onSwitchAccount }) {
   const chatsKey = `figoai_chats_${user.id}`;
 
@@ -2976,6 +3073,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
           <button className={`sidebar__nav-item ${activeView==='images'?'active':''}`} onClick={()=>setActiveView('images')}><Icons.Image size={16}/> Images</button>
           <button className={`sidebar__nav-item ${activeView==='library'?'active':''}`} onClick={()=>setActiveView('library')}><Icons.Library size={16}/> Library</button>
           <button className={`sidebar__nav-item ${activeView==='projects'?'active':''}`} onClick={()=>setActiveView('projects')}><Icons.Folder size={16}/> Projects</button>
+          <button className={`sidebar__nav-item ${activeView==='support'?'active':''}`} onClick={()=>setActiveView('support')}><Icons.HelpCircle size={16}/> Help & support</button>
         </nav>
         <div className="sidebar__chats">
           {chats.length > 0 && (
@@ -3102,6 +3200,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
             {!sidebarOpen && <button className="header__menu-btn view-scroll__menu" onClick={()=>setSidebarOpen(true)}><Icons.Menu/></button>}
             {activeView==='images' && <ImagesView user={user}/>}
             {activeView==='library' && <LibraryView user={user} chats={chats} initialTab={libraryTab}/>}
+            {activeView==='support' && <SupportView user={user} onSignIn={onAddAccount}/>}
             {activeView==='projects' && (
               <ProjectsView user={user} chats={chats} onOpenChat={(id)=>{
                 const c = chats.find(ch=>ch.id===id);

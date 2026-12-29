@@ -42,7 +42,7 @@ The local version uses PGlite, an embedded PostgreSQL-compatible database. You d
    node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
 
-3. Set `SUPER_ADMIN_EMAIL` to the exact email address that will own the console. Replace `owner@example.com`; do not leave the example value.
+3. Set `SUPER_ADMIN_EMAIL` to the exact email address that will own the console. Use the super-admin Google account email `figobizimana10@gmail.com` (or change it to the verified owner account you want to configure).
 4. For the super-admin account, configure Google OAuth as described below. The reserved super-admin email must be signed into using a Google-verified email; it cannot be claimed via ordinary email/password registration or an invite.
 5. Leave `DATABASE_URL` empty for local development. PGlite stores local data under `./data/figoai-pglite`.
 6. Install dependencies and run:

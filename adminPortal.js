@@ -182,16 +182,23 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
   }
 
   app.get("/api/admin/portal/me", authenticate, requireAdmin, async (req, res) => {
-    const [rows] = await pool.query("SELECT id, username, email, display_name, created_at FROM users WHERE id = ?", [req.user.id]);
+    const [rows] = await pool.query("SELECT id, username, email, display_name, avatar_url, created_at FROM users WHERE id = ?", [req.user.id]);
     return res.json({ success: true, user: { ...rows[0], role: req.adminRoles.role, isAdmin: req.adminRoles.isAdmin, isSuperAdmin: req.adminRoles.isSuperAdmin } });
   });
 
   app.get("/api/admin/portal/overview", authenticate, requireAdmin, async (req, res) => {
     try {
-      const [[users], [admins], [sessions], [accounts], [reports], [tickets]] = await Promise.all([
+      const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com";
+      const [[users], [totalAdmins], [activeUsers], [activeAdmins], [sessions], [accounts], [reports], [tickets]] = await Promise.all([
         pool.query("SELECT COUNT(*)::int AS count FROM users"),
-        pool.query("SELECT COUNT(*)::int AS count FROM users WHERE is_admin = TRUE AND is_suspended = FALSE"),
-        pool.query("SELECT COUNT(*)::int AS count FROM sessions WHERE revoked_at IS NULL"),
+        pool.query("SELECT COUNT(*)::int AS count FROM users WHERE is_admin = TRUE OR LOWER(email) = LOWER(?)", [superAdminEmail]),
+        // A user's session is counted as active while its 7-day JWT window is still current
+        // and the session has not been explicitly revoked.
+        pool.query(`SELECT COUNT(DISTINCT u.id)::int AS count FROM users u JOIN sessions s ON s.user_id = u.id WHERE s.revoked_at IS NULL AND s.created_at >= NOW() - INTERVAL '7 days' AND u.is_suspended = FALSE`),
+        pool.query(`SELECT COUNT(DISTINCT u.id)::int AS count FROM users u
+          JOIN sessions s ON s.user_id = u.id AND s.revoked_at IS NULL AND s.created_at >= NOW() - INTERVAL '7 days'
+          WHERE (u.is_admin = TRUE OR LOWER(u.email) = LOWER(?)) AND u.is_suspended = FALSE`, [superAdminEmail]),
+        pool.query("SELECT COUNT(*)::int AS count FROM sessions WHERE revoked_at IS NULL AND created_at >= NOW() - INTERVAL '7 days'"),
         pool.query("SELECT COUNT(*)::int AS count FROM social_accounts"),
         pool.query("SELECT COUNT(*)::int AS count FROM content_reports WHERE status IN ('open','reviewing')"),
         pool.query("SELECT COUNT(*)::int AS count FROM support_tickets WHERE status IN ('open','in_progress')"),
@@ -200,7 +207,9 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
         success: true,
         overview: {
           totalUsers: Number(users.count || 0),
-          activeAdmins: Number(admins.count || 0),
+          activeUsers: Number(activeUsers.count || 0),
+          totalAdmins: Number(totalAdmins.count || 0),
+          activeAdmins: Number(activeAdmins.count || 0),
           activeSessions: Number(sessions.count || 0),
           connectedAccounts: Number(accounts.count || 0),
           openReports: Number(reports.count || 0),
@@ -231,7 +240,7 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
     try {
       const [rows] = await pool.query(`
         SELECT u.id, u.username, u.email, u.display_name, u.created_at, u.is_admin, u.is_suspended,
-          (SELECT COUNT(*)::int FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL) AS active_sessions
+          (SELECT COUNT(*)::int FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.created_at >= NOW() - INTERVAL '7 days') AS active_sessions
         FROM users u ORDER BY u.created_at DESC LIMIT 500
       `);
       return res.json({ success: true, users: rows.map(publicUser) });
@@ -245,9 +254,9 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
     try {
       const [users] = await pool.query(`
         SELECT u.id, u.username, u.email, u.display_name, u.created_at, u.is_admin, u.is_suspended,
-          (SELECT COUNT(*)::int FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL) AS active_sessions
+          (SELECT COUNT(*)::int FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.created_at >= NOW() - INTERVAL '7 days') AS active_sessions
         FROM users u WHERE u.is_admin = TRUE OR LOWER(u.email) = LOWER(?) ORDER BY u.created_at DESC
-      `, [process.env.SUPER_ADMIN_EMAIL || ""]);
+      `, [process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com"]);
       const [invites] = await pool.query("SELECT id, email, status, created_at, expires_at FROM admin_invites WHERE status = 'pending' ORDER BY created_at DESC");
       return res.json({ success: true, admins: users.map(publicUser), invites });
     } catch (error) {
@@ -433,6 +442,20 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
     return res.json({ success: true, tickets: rows });
   });
 
+  app.get("/api/support/my-tickets", authenticate, async (req, res) => {
+    if (req.user.isGuest) return res.status(401).json({ success: false, error: "Sign in to view your support requests." });
+    try {
+      const [tickets] = await pool.query(`
+        SELECT id, subject, message, priority, status, created_at, updated_at
+        FROM support_tickets WHERE user_id = ? ORDER BY created_at DESC LIMIT 50
+      `, [req.user.id]);
+      return res.json({ success: true, tickets });
+    } catch (error) {
+      console.error("My support tickets error:", error.message);
+      return res.status(500).json({ success: false, error: "Could not load your support requests." });
+    }
+  });
+
   app.post("/api/support/tickets", authenticate, async (req, res) => {
     if (req.user.isGuest) return res.status(401).json({ success: false, error: "Sign in to create a support ticket." });
     const subject = String(req.body?.subject || "").trim().slice(0, 180);
@@ -462,7 +485,7 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
     return res.json({
       success: true,
       settings: {
-        superAdminEmail: process.env.SUPER_ADMIN_EMAIL || "Not configured",
+        superAdminEmail: process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com",
         environment: process.env.NODE_ENV || "development",
         port: process.env.PORT || "3000",
         databaseMode,

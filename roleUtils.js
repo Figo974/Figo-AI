@@ -1,4 +1,4 @@
-const SUPER_ADMIN_EMAIL = String(process.env.SUPER_ADMIN_EMAIL || "").trim().toLowerCase();
+const SUPER_ADMIN_EMAIL = String(process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com").trim().toLowerCase();
 
 function isConfiguredSuperAdmin(email) {
   return !!SUPER_ADMIN_EMAIL && String(email || "").trim().toLowerCase() === SUPER_ADMIN_EMAIL;

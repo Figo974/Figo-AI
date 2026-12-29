@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert, AppBar, Avatar, Box, Button, Card, CardContent, Chip, CircularProgress,
   CssBaseline, Dialog, DialogActions, DialogContent, DialogTitle, Divider,
@@ -7,46 +7,47 @@ import {
   createTheme, ThemeProvider, useMediaQuery,
 } from "@mui/material";
 import { DataGrid } from "@mui/x-data-grid";
-import { getToken, setToken } from "./api.js";
+import { getToken, setToken, updateAvatar } from "./api.js";
 import "./AdminPortal.css";
 
 const DRAWER_WIDTH = 252;
 const THEME = createTheme({
   palette: {
-    mode: "light",
-    primary: { main: "#111111", dark: "#000000", light: "#333333", contrastText: "#FFFFFF" },
-    secondary: { main: "#625B71" },
-    background: { default: "#F7F6FA", paper: "#FFFFFF" },
-    text: { primary: "#1C1B1F", secondary: "#625F68" },
-    success: { main: "#386A20" },
-    warning: { main: "#8A6200" },
-    error: { main: "#B3261E" },
-    divider: "#E8E2EC",
+    mode: "dark",
+    primary: { main: "#080808", dark: "#000000", light: "#242424", contrastText: "#FFFFFF" },
+    secondary: { main: "#D4D4D8" },
+    background: { default: "#070707", paper: "#111111" },
+    text: { primary: "#F5F5F5", secondary: "#A1A1AA" },
+    success: { main: "#22C55E" },
+    warning: { main: "#F59E0B" },
+    error: { main: "#EF4444" },
+    divider: "#292929",
   },
   shape: { borderRadius: 16 },
   typography: {
     fontFamily: 'Inter, "Roboto", "Helvetica", sans-serif',
-    h4: { fontWeight: 700, letterSpacing: "-0.035em" },
-    h5: { fontWeight: 700, letterSpacing: "-0.025em" },
-    h6: { fontWeight: 650, letterSpacing: "-0.015em" },
-    button: { textTransform: "none", fontWeight: 650 },
+    h4: { fontWeight: 750, letterSpacing: "-0.035em" },
+    h5: { fontWeight: 750, letterSpacing: "-0.025em" },
+    h6: { fontWeight: 700, letterSpacing: "-0.015em" },
+    button: { textTransform: "none", fontWeight: 700 },
   },
   components: {
-    MuiButton: { styleOverrides: { root: { borderRadius: 999, paddingInline: 18, minHeight: 40, boxShadow: "none" } } },
-    MuiCard: { styleOverrides: { root: { border: "1px solid #E8E2EC", boxShadow: "0 1px 2px rgba(20,16,26,.04)", borderRadius: 22 } } },
-    MuiPaper: { styleOverrides: { rounded: { borderRadius: 20 } } },
+    MuiButton: { styleOverrides: { root: { borderRadius: 12, paddingInline: 18, minHeight: 40, boxShadow: "none" } } },
+    MuiCard: { styleOverrides: { root: { background: "#111111", border: "1px solid #292929", boxShadow: "0 8px 28px rgba(0,0,0,.22)", borderRadius: 20 } } },
+    MuiPaper: { styleOverrides: { rounded: { borderRadius: 18, backgroundImage: "none" } } },
     MuiTextField: { defaultProps: { size: "small", fullWidth: true } },
-    MuiOutlinedInput: { styleOverrides: { root: { borderRadius: 14, background: "#FFFFFF" } } },
+    MuiOutlinedInput: { styleOverrides: { root: { borderRadius: 12, background: "#090909", color: "#F5F5F5" } } },
   },
 });
 
 const NAV = [
   { id: "overview", label: "Overview", icon: "space_dashboard", group: "Workspace" },
-  { id: "users", label: "Users & support", icon: "group", group: "Workspace" },
+  { id: "chat", label: "Chat", icon: "chat", group: "Workspace", external: true },
+  { id: "users", label: "Users", icon: "group", group: "Workspace" },
   { id: "reports", label: "Content & reports", icon: "flag", group: "Workspace" },
   { id: "support", label: "Support inbox", icon: "support_agent", group: "Workspace" },
   { id: "profile", label: "Profile settings", icon: "account_circle", group: "Workspace" },
-  { id: "admins", label: "Admin & roles", icon: "admin_panel_settings", group: "Super admin", superOnly: true },
+  { id: "admins", label: "Manage admins", icon: "admin_panel_settings", group: "Super admin", superOnly: true },
   { id: "social", label: "Social connections", icon: "share", group: "Super admin", superOnly: true },
   { id: "audit", label: "Audit logs", icon: "history", group: "Super admin", superOnly: true },
   { id: "settings", label: "System settings", icon: "settings", group: "Super admin", superOnly: true },
@@ -75,6 +76,50 @@ async function adminRequest(path, options = {}) {
     throw error;
   }
   return data;
+}
+
+function getGreeting() {
+  const hour = new Date().getHours();
+  if (hour >= 5 && hour < 12) return "Good morning ☀️";
+  if (hour >= 12 && hour < 17) return "Good afternoon 🌤️";
+  return "Good evening 🌙";
+}
+
+function getAdminInitial(user) {
+  const source = user?.display_name || user?.username || user?.email || "F";
+  return String(source).trim().charAt(0).toUpperCase() || "F";
+}
+
+async function imageFileToAvatar(file) {
+  if (!file?.type?.startsWith("image/")) throw new Error("Choose an image file.");
+  let image;
+  let objectUrl = "";
+  if (typeof createImageBitmap === "function") {
+    image = await createImageBitmap(file);
+  } else {
+    objectUrl = URL.createObjectURL(file);
+    image = await new Promise((resolve, reject) => {
+      const candidate = new Image();
+      candidate.onload = () => resolve(candidate);
+      candidate.onerror = () => reject(new Error("Could not open this photo."));
+      candidate.src = objectUrl;
+    });
+  }
+  try {
+    const scale = Math.min(1, 512 / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Could not process this image.");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+    if (dataUrl.length > 1_900_000) throw new Error("That photo is too large. Choose a smaller image.");
+    return dataUrl;
+  } finally {
+    image.close?.();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+  }
 }
 
 function LoadingScreen() {
@@ -201,12 +246,15 @@ function TableCard({ children, height = 500 }) {
 
 const dataGridSx = {
   border: 0,
-  "& .MuiDataGrid-columnHeaders": { background: "#F7F4FA", borderBottom: "1px solid #E8E2EC", color: "#625F68", fontWeight: 700 },
+  color: "#F5F5F5",
+  "& .MuiDataGrid-columnHeaders": { background: "#090909", borderBottom: "1px solid #292929", color: "#A1A1AA", fontWeight: 700 },
   "& .MuiDataGrid-columnHeaderTitle": { fontWeight: 700, fontSize: 12 },
-  "& .MuiDataGrid-cell": { borderBottom: "1px solid #F0ECF2", fontSize: 13, outline: "none !important" },
-  "& .MuiDataGrid-row:hover": { background: "#F8F5FC" },
-  "& .MuiDataGrid-footerContainer": { borderTop: "1px solid #E8E2EC" },
+  "& .MuiDataGrid-cell": { borderBottom: "1px solid #242424", fontSize: 13, outline: "none !important" },
+  "& .MuiDataGrid-row:hover": { background: "#191919" },
+  "& .MuiDataGrid-footerContainer": { borderTop: "1px solid #292929", color: "#D4D4D8" },
+  "& .MuiTablePagination-root": { color: "#D4D4D8" },
   "& .MuiDataGrid-toolbarContainer": { padding: 1.5 },
+  "& .MuiDataGrid-overlay": { background: "#111111", color: "#A1A1AA" },
 };
 
 function DataTable({ rows, columns, loading, empty = "Nothing to show yet" }) {
@@ -214,9 +262,9 @@ function DataTable({ rows, columns, loading, empty = "Nothing to show yet" }) {
 }
 
 function RoleChip({ role }) {
-  if (role === "super_admin") return <Chip size="small" color="secondary" label="Super admin" />;
-  if (role === "admin") return <Chip size="small" color="primary" variant="outlined" label="Admin" />;
-  return <Chip size="small" variant="outlined" label="User" />;
+  if (role === "super_admin") return <Chip size="small" icon={<MaterialIcon name="verified_user" size={16} />} label="Super Admin" className="role-chip role-chip--super" />;
+  if (role === "admin") return <Chip size="small" icon={<MaterialIcon name="admin_panel_settings" size={16} />} label="Admin" className="role-chip role-chip--admin" />;
+  return <Chip size="small" icon={<MaterialIcon name="person" size={16} />} variant="outlined" label="User" className="role-chip" />;
 }
 
 function AdminPortal() {
@@ -227,7 +275,7 @@ function AdminPortal() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [deferredInstall, setDeferredInstall] = useState(null);
   const [isInstalled, setIsInstalled] = useState(false);
-  const isMobileOrTablet = useMediaQuery(THEME.breakpoints.down("md"));
+  const isMobileOrTablet = useMediaQuery(THEME.breakpoints.down("lg"));
   const [notice, setNotice] = useState({ open: false, message: "", severity: "success" });
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState([]);
@@ -249,6 +297,8 @@ function AdminPortal() {
   const [postOpen, setPostOpen] = useState(false);
   const [postForm, setPostForm] = useState({ accountId: "", imageUrl: "", caption: "", scheduledAt: "" });
   const [profileName, setProfileName] = useState("");
+  const [profileAvatar, setProfileAvatar] = useState("");
+  const profileAvatarInput = useRef(null);
   const [iosHelp, setIosHelp] = useState(false);
 
   const isSuperAdmin = user?.role === "super_admin";
@@ -261,6 +311,7 @@ function AdminPortal() {
     const data = await adminRequest("/api/admin/portal/me");
     setUser(data.user);
     setProfileName(data.user.display_name || data.user.username || "");
+    setProfileAvatar(data.user.avatar_url || "");
     setAuthError("");
   }, []);
 
@@ -329,7 +380,17 @@ function AdminPortal() {
     }
   }, [loading, user, tab, isSuperAdmin]);
 
-  const selectTab = (id) => { setTab(id); setDrawerOpen(false); const url = new URL(window.location.href); url.searchParams.set("tab", id); window.history.replaceState({}, "", url); };
+  const selectTab = (id) => {
+    if (id === "chat") {
+      window.location.href = "/?adminChat=1";
+      return;
+    }
+    setTab(id);
+    setDrawerOpen(false);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", id);
+    window.history.replaceState({}, "", url);
+  };
 
   const handleInstall = async () => {
     if (deferredInstall) {
@@ -353,8 +414,13 @@ function AdminPortal() {
       return;
     }
     try {
-      await adminRequest("/api/auth/display-name", { method: "PATCH", body: JSON.stringify({ displayName }) });
-      setUser((old) => ({ ...old, display_name: displayName }));
+      if (displayName !== (user.display_name || user.username || "")) {
+        await adminRequest("/api/auth/display-name", { method: "PATCH", body: JSON.stringify({ displayName }) });
+      }
+      if (profileAvatar !== (user.avatar_url || "")) {
+        await updateAvatar(profileAvatar || null);
+      }
+      setUser((old) => ({ ...old, display_name: displayName, avatar_url: profileAvatar }));
       notify("Profile updated.");
     } catch (error) { notify(error.message, "error"); }
   };
@@ -377,7 +443,10 @@ function AdminPortal() {
   const changeAdminRole = async (row, grant) => {
     try {
       await adminRequest(`/api/admin/portal/admins/${row.id}`, { method: "PATCH", body: JSON.stringify({ isAdmin: grant }) });
-      setAdmins((old) => grant ? [...old, { ...row, role: "admin", isAdmin: true }] : old.filter((item) => item.id !== row.id));
+      setAdmins((old) => grant
+        ? (old.some((item) => item.id === row.id) ? old.map((item) => item.id === row.id ? { ...item, role: "admin", isAdmin: true } : item) : [...old, { ...row, role: "admin", isAdmin: true }])
+        : old.filter((item) => item.id !== row.id));
+      setUsers((old) => old.map((item) => item.id === row.id ? { ...item, role: grant ? "admin" : "user", isAdmin: grant } : item));
       notify(grant ? "Admin access granted." : "Admin access removed.");
     } catch (error) { notify(error.message, "error"); }
   };
@@ -453,9 +522,9 @@ function AdminPortal() {
     { field: "displayName", headerName: "User", flex: 1, minWidth: 150, valueGetter: (value, row) => value || row.username },
     { field: "email", headerName: "Email", flex: 1.2, minWidth: 190 },
     { field: "role", headerName: "Role", width: 130, renderCell: (p) => <RoleChip role={p.value} /> },
-    { field: "activeSessions", headerName: "Sessions", width: 90 },
+    { field: "activeSessions", headerName: "Active sessions", width: 125 },
     { field: "status", headerName: "Status", width: 115, renderCell: (p) => <Chip size="small" color={p.row.isSuspended ? "error" : "success"} variant={p.row.isSuspended ? "filled" : "outlined"} label={p.row.isSuspended ? "Suspended" : "Active"} /> },
-    { field: "actions", headerName: "Actions", sortable: false, width: 220, renderCell: (p) => <Stack direction="row" spacing={0.5}>{p.row.role !== "super_admin" && (isSuperAdmin || p.row.role === "user") && <Button size="small" onClick={() => suspendUser(p.row)}>{p.row.isSuspended ? "Restore" : "Suspend"}</Button>}{isSuperAdmin && p.row.role !== "super_admin" && <Button size="small" color="error" onClick={() => removeUser(p.row)}>Remove</Button>}</Stack> },
+    { field: "actions", headerName: "Actions", sortable: false, width: 300, renderCell: (p) => <Stack direction="row" spacing={0.35} alignItems="center">{isSuperAdmin && p.row.role === "user" && <Button size="small" onClick={() => changeAdminRole(p.row, true)}>Make admin</Button>}{p.row.role !== "super_admin" && (isSuperAdmin || p.row.role === "user") && <Button size="small" onClick={() => suspendUser(p.row)}>{p.row.isSuspended ? "Restore" : "Suspend"}</Button>}{isSuperAdmin && p.row.role !== "super_admin" && <Button size="small" color="error" onClick={() => removeUser(p.row)}>Remove</Button>}</Stack> },
   ];
 
   const adminColumns = [
@@ -494,34 +563,80 @@ function AdminPortal() {
   const showInstallButton = isMobileOrTablet && !isInstalled;
   const content = (() => {
     if (tab === "overview") return <>
-      <SectionHeading title="Overview" subtitle="A real-time snapshot of your Figo AI workspace." action={<Button variant="outlined" startIcon={<MaterialIcon name="refresh" />} onClick={() => refreshPage("overview")}>Refresh</Button>} />
+      <SectionHeading title="Overview" subtitle="Live account and service activity from your FigoAI database." action={<Button variant="outlined" startIcon={<MaterialIcon name="refresh" />} onClick={() => refreshPage("overview")}>Refresh</Button>} />
       <Box className="admin-stat-grid">
         <StatCard label="Total users" value={overview?.totalUsers ?? "—"} icon="group" note="All registered accounts" />
-        <StatCard label="Active admins" value={overview?.activeAdmins ?? "—"} icon="admin_panel_settings" tone="purple" note="Authorized admin accounts" />
-        <StatCard label="Connected accounts" value={overview?.connectedAccounts ?? "—"} icon="hub" tone="green" note="Social integrations" />
-        <StatCard label="System health" value={overview?.systemHealth === "operational" ? "Healthy" : "Checking"} icon="monitor_heart" tone="green" note={`${overview?.activeSessions ?? 0} active sessions`} />
+        <StatCard label="Active users" value={overview?.activeUsers ?? "—"} icon="person_check" tone="green" note="Signed in within the last 7 days" />
+        <StatCard label="Total admins" value={overview?.totalAdmins ?? "—"} icon="admin_panel_settings" tone="purple" note="Admin and super-admin accounts" />
+        <StatCard label="Active admins" value={overview?.activeAdmins ?? "—"} icon="verified_user" tone="green" note="Admins with a current session" />
       </Box>
       <Box className="admin-overview-lower">
-        <Card><CardContent><Stack direction="row" alignItems="center" justifyContent="space-between"><Typography fontWeight={700}>System status</Typography><Chip color="success" size="small" label="Operational" /></Stack><Typography color="text.secondary" fontSize={13} sx={{ mt: 1 }}>Figo AI services are responding. The console uses the project's configured database and Groq provider.</Typography><Divider sx={{ my: 2 }} /><Stack direction="row" justifyContent="space-between" py={0.7}><Typography color="text.secondary" fontSize={13}>Runtime</Typography><Typography fontWeight={600} fontSize={13}>{overview?.nodeVersion || "—"}</Typography></Stack><Stack direction="row" justifyContent="space-between" py={0.7}><Typography color="text.secondary" fontSize={13}>Environment</Typography><Typography fontWeight={600} fontSize={13}>{overview?.environment || "—"}</Typography></Stack><Stack direction="row" justifyContent="space-between" py={0.7}><Typography color="text.secondary" fontSize={13}>Database</Typography><Typography fontWeight={600} fontSize={13}>{overview?.databaseMode || "—"}</Typography></Stack></CardContent></Card>
-        <Card><CardContent><Typography fontWeight={700}>Action queue</Typography><Typography color="text.secondary" fontSize={13} sx={{ mt: 0.7 }}>Items that may need attention from your team.</Typography><Stack direction="row" justifyContent="space-between" alignItems="center" py={1.6}><Box><Typography fontWeight={650}>Open support tickets</Typography><Typography color="text.secondary" fontSize={12}>Customer requests waiting</Typography></Box><Chip label={overview?.openTickets ?? 0} /></Stack><Divider /><Stack direction="row" justifyContent="space-between" alignItems="center" py={1.6}><Box><Typography fontWeight={650}>Open reports</Typography><Typography color="text.secondary" fontSize={12}>Content and account reports</Typography></Box><Chip label={overview?.openReports ?? 0} /></Stack></CardContent></Card>
+        <Card><CardContent>
+          <Stack direction="row" alignItems="center" justifyContent="space-between"><Typography fontWeight={750}>System status</Typography><Chip color="success" size="small" label="Operational" /></Stack>
+          <Typography color="text.secondary" fontSize={13} sx={{ mt: 1 }}>Current service and runtime information for FigoAI.</Typography>
+          <Divider sx={{ my: 2 }} />
+          <Stack direction="row" justifyContent="space-between" py={0.7}><Typography color="text.secondary" fontSize={13}>Active sessions</Typography><Typography fontWeight={650} fontSize={13}>{overview?.activeSessions ?? 0}</Typography></Stack>
+          <Stack direction="row" justifyContent="space-between" py={0.7}><Typography color="text.secondary" fontSize={13}>Runtime</Typography><Typography fontWeight={650} fontSize={13}>{overview?.nodeVersion || "—"}</Typography></Stack>
+          <Stack direction="row" justifyContent="space-between" py={0.7}><Typography color="text.secondary" fontSize={13}>Environment</Typography><Typography fontWeight={650} fontSize={13}>{overview?.environment || "—"}</Typography></Stack>
+          <Stack direction="row" justifyContent="space-between" py={0.7}><Typography color="text.secondary" fontSize={13}>Database</Typography><Typography fontWeight={650} fontSize={13}>{overview?.databaseMode || "—"}</Typography></Stack>
+        </CardContent></Card>
+        <Card><CardContent>
+          <Typography fontWeight={750}>Action queue</Typography>
+          <Typography color="text.secondary" fontSize={13} sx={{ mt: 0.7 }}>Requests that may need your attention.</Typography>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" py={1.6}><Box><Typography fontWeight={650}>Open support tickets</Typography><Typography color="text.secondary" fontSize={12}>Customer requests waiting</Typography></Box><Chip label={overview?.openTickets ?? 0} /></Stack>
+          <Divider />
+          <Stack direction="row" justifyContent="space-between" alignItems="center" py={1.6}><Box><Typography fontWeight={650}>Open reports</Typography><Typography color="text.secondary" fontSize={12}>Content and account reports</Typography></Box><Chip label={overview?.openReports ?? 0} /></Stack>
+          <Divider />
+          <Stack direction="row" justifyContent="space-between" alignItems="center" py={1.6}><Box><Typography fontWeight={650}>Connected social accounts</Typography><Typography color="text.secondary" fontSize={12}>Configured integrations</Typography></Box><Chip label={overview?.connectedAccounts ?? 0} /></Stack>
+        </CardContent></Card>
       </Box>
     </>;
-
     if (tab === "users") return <><SectionHeading title="Users & moderation" subtitle="Review registered users, active sessions and account status." /><DataTable rows={users} columns={userColumns} loading={pageLoading} empty="No registered users found" /></>;
 
     if (tab === "admins") return <><SectionHeading title="Admin & role management" subtitle="Only the configured super admin can invite, grant or remove administrator access." action={<Button variant="contained" startIcon={<MaterialIcon name="person_add" />} onClick={() => { setInviteLink(""); setInviteOpen(true); }}>Invite admin</Button>} /><DataTable rows={admins} columns={adminColumns} loading={pageLoading} empty="No administrators found" />
-      <Paper elevation={0} sx={{ mt: 2, p: 2, border: "1px solid #E8E2EC", borderRadius: 3 }}><Typography fontWeight={700} mb={1}>Pending invitations</Typography>{invites.length ? invites.map((inv) => <Stack key={inv.id} direction={{ xs: "column", sm: "row" }} justifyContent="space-between" py={1} borderTop="1px solid #F0ECF2"><Typography fontSize={13}>{inv.email}</Typography><Typography color="text.secondary" fontSize={12}>Expires {new Date(inv.expires_at).toLocaleDateString()}</Typography></Stack>) : <Typography color="text.secondary" fontSize={13}>No pending invitations.</Typography>}</Paper>
+      <Paper elevation={0} sx={{ mt: 2, p: 2, border: "1px solid #292929", borderRadius: 3 }}><Typography fontWeight={700} mb={1}>Pending invitations</Typography>{invites.length ? invites.map((inv) => <Stack key={inv.id} direction={{ xs: "column", sm: "row" }} justifyContent="space-between" py={1} borderTop="1px solid #F0ECF2"><Typography fontSize={13}>{inv.email}</Typography><Typography color="text.secondary" fontSize={12}>Expires {new Date(inv.expires_at).toLocaleDateString()}</Typography></Stack>) : <Typography color="text.secondary" fontSize={13}>No pending invitations.</Typography>}</Paper>
     </>;
 
     if (tab === "reports") return <><SectionHeading title="Content & reports" subtitle="Triage reports submitted by Figo AI users." /><DataTable rows={reports} columns={reportColumns} loading={pageLoading} empty="No reports have been submitted" /></>;
 
     if (tab === "support") return <><SectionHeading title="Support inbox" subtitle="Review customer support requests and keep cases moving." /><DataTable rows={tickets} columns={ticketColumns} loading={pageLoading} empty="Your support inbox is clear" /></>;
 
-    if (tab === "profile") return <><SectionHeading title="Profile settings" subtitle="Your administrator account details." /><Card sx={{ maxWidth: 680 }}><CardContent><Stack direction="row" spacing={2} alignItems="center"><Avatar sx={{ width: 56, height: 56, bgcolor: "primary.light", color: "primary.dark" }}>{(user.display_name || user.username || "F").slice(0, 1).toUpperCase()}</Avatar><Box><Typography fontWeight={700}>{user.display_name || user.username}</Typography><Typography color="text.secondary" fontSize={13}>{user.email}</Typography><Box mt={0.7}><RoleChip role={user.role} /></Box></Box></Stack><Divider sx={{ my: 2.5 }} /><Stack spacing={1.7}><TextField label="Display name" value={profileName} onChange={(e) => setProfileName(e.target.value)} inputProps={{ minLength: 2, maxLength: 120 }} /><TextField label="Email address" value={user.email || ""} disabled /><TextField label="Role" value={user.role} disabled /><Box display="flex" justifyContent="flex-end"><Button variant="contained" onClick={saveProfile} disabled={profileName.trim().length < 2 || profileName.trim().length > 120}>Save profile</Button></Box></Stack><Alert severity="info" sx={{ mt: 2 }}>Your email and administrator role are managed by Figo AI security settings.</Alert></CardContent></Card></>;
-
+    if (tab === "profile") return <>
+      <SectionHeading title="Profile settings" subtitle="Manage your administrator profile and photo." />
+      <Card sx={{ maxWidth: 760 }}><CardContent sx={{ p: { xs: 2, sm: 3 }}}>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ xs: "flex-start", sm: "center" }}>
+          <Avatar src={profileAvatar || undefined} sx={{ width: 76, height: 76, bgcolor: "#242424", color: "#FFFFFF", border: "1px solid #3B3B3B", fontSize: 26, fontWeight: 750 }}>{getAdminInitial({ ...user, display_name: profileName })}</Avatar>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography fontWeight={750} fontSize={17}>{profileName || user.username}</Typography>
+            <Typography color="text.secondary" fontSize={13}>{user.email}</Typography>
+            <Box mt={1}><RoleChip role={user.role} /></Box>
+          </Box>
+          <Stack direction="row" spacing={1} flexWrap="wrap">
+            <input ref={profileAvatarInput} type="file" accept="image/*" hidden onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              try { setProfileAvatar(await imageFileToAvatar(file)); }
+              catch (error) { notify(error.message || "Could not load photo.", "error"); }
+              event.target.value = "";
+            }} />
+            <Button variant="outlined" startIcon={<MaterialIcon name="photo_camera" />} onClick={() => profileAvatarInput.current?.click()}>Change photo</Button>
+            {profileAvatar && <Button variant="outlined" color="error" onClick={() => setProfileAvatar("")}>Remove</Button>}
+          </Stack>
+        </Stack>
+        <Divider sx={{ my: 2.7 }} />
+        <Stack spacing={1.8}>
+          <TextField label="Display name" value={profileName} onChange={(e) => setProfileName(e.target.value)} inputProps={{ minLength: 2, maxLength: 120 }} />
+          <TextField label="Email address" value={user.email || ""} disabled />
+          <TextField label="Account role" value={user.role === "super_admin" ? "Super Admin" : "Admin"} disabled />
+          <TextField label="Member since" value={user.created_at ? new Date(user.created_at).toLocaleDateString() : "—"} disabled />
+          <Box display="flex" justifyContent="flex-end"><Button variant="contained" onClick={saveProfile} disabled={profileName.trim().length < 2 || profileName.trim().length > 120}>Save changes</Button></Box>
+        </Stack>
+        <Alert severity="info" sx={{ mt: 2 }}>If you remove your photo, your profile will display the first letter of your name.</Alert>
+      </CardContent></Card>
+    </>;
     if (tab === "social") return <><SectionHeading title="Social connections" subtitle="Connect Instagram and manage draft, scheduled and published posts." action={<Stack direction="row" spacing={1}><Button variant="outlined" startIcon={<MaterialIcon name="add_photo_alternate" />} onClick={() => setPostOpen(true)} disabled={!socialAccounts.length}>Create post</Button><Button variant="contained" startIcon={<MaterialIcon name="link" />} onClick={connectInstagram}>Connect Instagram</Button></Stack>} />
       {!overview?.integrations?.instagram && <Alert severity="info" sx={{ mb: 2 }}>Instagram OAuth is not configured yet. Add the Meta app credentials and token-encryption key to your server environment to enable the Connect button.</Alert>}
-      <Card sx={{ mb: 2 }}><CardContent><Typography fontWeight={700} mb={1.5}>Connected accounts</Typography>{socialAccounts.length ? <Stack spacing={1}>{socialAccounts.map((a) => <Stack key={a.id} direction="row" alignItems="center" justifyContent="space-between" py={1} borderTop="1px solid #F0ECF2"><Stack direction="row" spacing={1.5} alignItems="center"><Avatar sx={{ bgcolor: "#FCE4EC", color: "#8E2452" }}><MaterialIcon name="photo_camera" /></Avatar><Box><Typography fontWeight={650}>@{a.username}</Typography><Typography color="text.secondary" fontSize={12}>Instagram · Connected {new Date(a.created_at).toLocaleDateString()}</Typography></Box></Stack><Button color="error" size="small" onClick={() => removeSocialAccount(a)}>Disconnect</Button></Stack>)}</Stack> : <Typography color="text.secondary" fontSize={13}>No Instagram account connected yet.</Typography>}</CardContent></Card>
+      <Card sx={{ mb: 2 }}><CardContent><Typography fontWeight={700} mb={1.5}>Connected accounts</Typography>{socialAccounts.length ? <Stack spacing={1}>{socialAccounts.map((a) => <Stack key={a.id} direction="row" alignItems="center" justifyContent="space-between" py={1} borderTop="1px solid #F0ECF2"><Stack direction="row" spacing={1.5} alignItems="center"><Avatar sx={{ bgcolor: "#242424", color: "#FFFFFF", border: "1px solid #3B3B3B" }}><MaterialIcon name="photo_camera" /></Avatar><Box><Typography fontWeight={650}>@{a.username}</Typography><Typography color="text.secondary" fontSize={12}>Instagram · Connected {new Date(a.created_at).toLocaleDateString()}</Typography></Box></Stack><Button color="error" size="small" onClick={() => removeSocialAccount(a)}>Disconnect</Button></Stack>)}</Stack> : <Typography color="text.secondary" fontSize={13}>No Instagram account connected yet.</Typography>}</CardContent></Card>
       <Typography fontWeight={700} mb={1.2}>Publishing queue</Typography><DataTable rows={socialPosts} columns={postColumns} loading={pageLoading} empty="No social posts yet. Create a draft or schedule a post." height={440} />
     </>;
 
@@ -537,26 +652,32 @@ function AdminPortal() {
     <Box className="admin-drawer-brand"><Box component="img" className="admin-brand-mark" src="/logo-mark.png" alt="FigoAI logo" /><Box><Typography fontWeight={750}>FigoAI</Typography><Typography variant="caption" color="text.secondary">Administration</Typography></Box></Box>
     <Divider />
     <Box sx={{ overflowY: "auto", flex: 1, py: 1.5 }}>{["Workspace", ...(isSuperAdmin ? ["Super admin"] : [])].map((group) => <Box key={group} sx={{ mb: 1.4 }}><Typography className="admin-nav-group">{group}</Typography><List dense disablePadding>{navItems.filter((item) => item.group === group).map((item) => <ListItemButton key={item.id} selected={tab === item.id} onClick={() => selectTab(item.id)} sx={{ mx: 1.1, borderRadius: 999, minHeight: 44, mb: 0.25 }}><ListItemIcon sx={{ minWidth: 38, color: tab === item.id ? "primary.main" : "text.secondary" }}><MaterialIcon name={item.icon} size={21} filled={tab === item.id} /></ListItemIcon><ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 13.5, fontWeight: tab === item.id ? 700 : 550 }} /></ListItemButton>)}</List></Box>)}</Box>
-    <Divider /><Box sx={{ p: 1.6 }}><Stack direction="row" alignItems="center" spacing={1.2}><Avatar sx={{ width: 34, height: 34, bgcolor: "primary.light", color: "primary.dark", fontSize: 14 }}>{(user.display_name || user.username || "F").slice(0, 1).toUpperCase()}</Avatar><Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={650} fontSize={12.5} noWrap>{user.display_name || user.username}</Typography><Typography color="text.secondary" fontSize={11} noWrap>{isSuperAdmin ? "Super admin" : "Admin"}</Typography></Box><Tooltip title="Sign out"><IconButton size="small" onClick={handleLogout}><MaterialIcon name="logout" size={19} /></IconButton></Tooltip></Stack></Box>
+    <Divider /><Box sx={{ p: 1.6 }}><Stack direction="row" alignItems="center" spacing={1.2}><Avatar src={user.avatar_url || undefined} sx={{ width: 36, height: 36, bgcolor: "#242424", color: "#FFFFFF", border: "1px solid #3B3B3B", fontSize: 14, fontWeight: 750 }}>{getAdminInitial(user)}</Avatar><Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={650} fontSize={12.5} noWrap>{user.display_name || user.username}</Typography><Stack direction="row" spacing={0.5} alignItems="center"><MaterialIcon name={isSuperAdmin ? "verified_user" : "admin_panel_settings"} size={13} /><Typography color="text.secondary" fontSize={11} noWrap>{isSuperAdmin ? "Super Admin" : "Admin"}</Typography></Stack></Box><Tooltip title="Sign out"><IconButton size="small" onClick={handleLogout}><MaterialIcon name="logout" size={19} /></IconButton></Tooltip></Stack></Box>
   </Box>;
 
   return <ThemeProvider theme={THEME}><CssBaseline />
     <Box className="admin-app-shell">
-      <AppBar position="fixed" elevation={0} color="inherit" className="admin-appbar" sx={{ width: { md: `calc(100% - ${DRAWER_WIDTH}px)` }, ml: { md: `${DRAWER_WIDTH}px` } }}>
+      <AppBar position="fixed" elevation={0} color="inherit" className="admin-appbar" sx={{ width: { lg: `calc(100% - ${DRAWER_WIDTH}px)` }, ml: { lg: `${DRAWER_WIDTH}px` } }}>
         <Toolbar sx={{ minHeight: "68px !important", gap: 1.2 }}>
-          <IconButton onClick={() => setDrawerOpen(true)} sx={{ display: { md: "none" } }}><MaterialIcon name="menu" /></IconButton>
+          <IconButton onClick={() => setDrawerOpen(true)} sx={{ display: { lg: "none" } }}><MaterialIcon name="menu" /></IconButton>
           <Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={750} fontSize={17}>{activeTitle}</Typography><Typography variant="caption" color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>Figo AI administration workspace</Typography></Box>
           {showInstallButton && <Button variant="outlined" size="small" startIcon={<MaterialIcon name="download" size={18} />} onClick={handleInstall} sx={{ whiteSpace: "nowrap", px: 1.5 }}>Install App</Button>}
-          <Chip size="small" color={isSuperAdmin ? "secondary" : "primary"} variant="outlined" label={isSuperAdmin ? "Super admin" : "Admin"} sx={{ display: { xs: "none", sm: "inline-flex" } }} />
+          <Chip size="small" icon={<MaterialIcon name={isSuperAdmin ? "verified_user" : "admin_panel_settings"} size={16} />} label={isSuperAdmin ? "Super Admin" : "Admin"} className={isSuperAdmin ? "role-chip role-chip--super" : "role-chip role-chip--admin"} sx={{ display: { xs: "none", sm: "inline-flex" } }} />
         </Toolbar>
       </AppBar>
-      <Box component="nav" sx={{ width: { md: DRAWER_WIDTH }, flexShrink: { md: 0 } }}>
-        <Drawer variant="temporary" open={drawerOpen} onClose={() => setDrawerOpen(false)} ModalProps={{ keepMounted: true }} sx={{ display: { xs: "block", md: "none" }, "& .MuiDrawer-paper": { width: DRAWER_WIDTH, boxSizing: "border-box" } }}>{drawerContent}</Drawer>
-        <Drawer variant="permanent" open sx={{ display: { xs: "none", md: "block" }, "& .MuiDrawer-paper": { width: DRAWER_WIDTH, boxSizing: "border-box", borderRight: "1px solid #E8E2EC", background: "#FFFBFE" } }}>{drawerContent}</Drawer>
+      <Box component="nav" sx={{ width: { lg: DRAWER_WIDTH }, flexShrink: { lg: 0 } }}>
+        <Drawer variant="temporary" open={drawerOpen} onClose={() => setDrawerOpen(false)} ModalProps={{ keepMounted: true }} sx={{ display: { xs: "block", lg: "none" }, "& .MuiDrawer-paper": { width: { xs: "min(86vw, 300px)", sm: DRAWER_WIDTH }, boxSizing: "border-box" } }}>{drawerContent}</Drawer>
+        <Drawer variant="permanent" open sx={{ display: { xs: "none", lg: "block" }, "& .MuiDrawer-paper": { width: DRAWER_WIDTH, boxSizing: "border-box", borderRight: "1px solid #292929", background: "#0B0B0B" } }}>{drawerContent}</Drawer>
       </Box>
-      <Box component="main" className="admin-main-content" sx={{ ml: { md: `${DRAWER_WIDTH}px` } }}>
+      <Box component="main" className="admin-main-content" sx={{ ml: { lg: `${DRAWER_WIDTH}px` } }}>
         <Toolbar sx={{ minHeight: "68px !important" }} />
-        <Box className="admin-page-content">{pageLoading && <LinearThin />}{content}</Box>
+        <Box className="admin-page-content">
+          <Box className="admin-welcome">
+            <Typography className="admin-welcome__greeting">{getGreeting()}, {user.display_name || user.username || "Administrator"} 👋</Typography>
+            <Typography color="text.secondary" fontSize={13.5}>Welcome to your FigoAI administration workspace.</Typography>
+          </Box>
+          {pageLoading && <LinearThin />}{content}
+        </Box>
       </Box>
     </Box>
 

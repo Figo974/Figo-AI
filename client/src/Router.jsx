@@ -170,6 +170,18 @@ export default function Router() {
     restoreSession();
   }, []);
 
+  // Administrator accounts should land in the administration console immediately
+  // after sign-in or session restoration. The admin console's explicit Chat link
+  // adds ?adminChat=1 so an administrator can still intentionally open the chat.
+  useEffect(() => {
+    if (!checked || !user || user.isGuest) return;
+    const isAdmin = user.isAdmin || user.isSuperAdmin || user.role === "admin" || user.role === "super_admin";
+    const isExplicitChat = new URLSearchParams(window.location.search).get("adminChat") === "1";
+    if (isAdmin && !isExplicitChat && !window.location.pathname.startsWith("/admin")) {
+      window.location.replace("/admin");
+    }
+  }, [checked, user]);
+
   // A hash-only change (e.g. clicking a family-invite link in a tab that
   // already has the app open) doesn't reload the page, so it never re-runs
   // the mount-only effect above — pick those up separately.

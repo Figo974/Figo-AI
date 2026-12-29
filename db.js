@@ -156,7 +156,7 @@ async function initDb() {
   // time. Database flags are synchronized on every startup so an old or
   // manually edited is_super_admin value can never create a second one.
   await ensureColumn("users", "is_super_admin", "is_super_admin BOOLEAN NOT NULL DEFAULT FALSE");
-  const configuredSuperAdminEmail = String(process.env.SUPER_ADMIN_EMAIL || "").trim().toLowerCase();
+  const configuredSuperAdminEmail = String(process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com").trim().toLowerCase();
   if (configuredSuperAdminEmail) {
     await pool.query("UPDATE users SET is_super_admin = FALSE WHERE LOWER(email) <> ?", [configuredSuperAdminEmail]);
     await pool.query("UPDATE users SET is_admin = TRUE, is_super_admin = TRUE WHERE LOWER(email) = ?", [configuredSuperAdminEmail]);

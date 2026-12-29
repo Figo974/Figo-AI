@@ -124,3 +124,153 @@
   background: #242424 !important;
   border-color: #242424 !important;
 }
+
+
+/* FigoAI dark administration console: near-black surfaces, clear contrast and responsive tables. */
+.admin-login-screen {
+  background: radial-gradient(circle at 15% 8%, rgba(255,255,255,.07), transparent 34%),
+              radial-gradient(circle at 88% 92%, rgba(255,255,255,.04), transparent 30%), #050505 !important;
+}
+.admin-login-card {
+  background: #111111 !important;
+  border: 1px solid #2B2B2B !important;
+  color: #F5F5F5 !important;
+  box-shadow: 0 22px 70px rgba(0,0,0,.55) !important;
+}
+.admin-app-shell {
+  --console-primary: #FFFFFF;
+  --console-primary-container: #202020;
+  --console-surface: #101010;
+  --console-surface-variant: #181818;
+  --console-outline: #303030;
+  background: #070707 !important;
+  color: #F5F5F5 !important;
+}
+.admin-app-shell .admin-appbar {
+  background: rgba(8,8,8,.96) !important;
+  border-bottom: 1px solid #292929 !important;
+  color: #F5F5F5 !important;
+}
+.admin-app-shell .MuiDrawer-paper {
+  background: #0B0B0B !important;
+  border-color: #292929 !important;
+  color: #F5F5F5 !important;
+}
+.admin-app-shell .admin-drawer-brand { border-bottom-color: #292929; }
+.admin-app-shell .admin-nav-group { color: #8A8A8A !important; }
+.admin-app-shell .MuiListItemButton-root { color: #D4D4D8 !important; }
+.admin-app-shell .MuiListItemButton-root:hover { background: #1A1A1A !important; }
+.admin-app-shell .MuiListItemButton-root.Mui-selected,
+.admin-app-shell .MuiListItemButton-root.Mui-selected:hover {
+  background: #222222 !important;
+  color: #FFFFFF !important;
+  box-shadow: inset 3px 0 0 #FFFFFF;
+}
+.admin-app-shell .MuiListItemButton-root.Mui-selected .MuiListItemIcon-root { color: #FFFFFF !important; }
+.admin-app-shell .MuiCard-root,
+.admin-app-shell .MuiPaper-root,
+.admin-app-shell .admin-stat-card,
+.admin-app-shell .admin-table-card {
+  background: #111111 !important;
+  color: #F5F5F5 !important;
+  border-color: #292929 !important;
+  box-shadow: 0 8px 28px rgba(0,0,0,.2) !important;
+}
+.admin-app-shell .MuiDivider-root { border-color: #292929 !important; }
+.admin-app-shell .MuiTypography-colorTextSecondary,
+.admin-app-shell .MuiFormHelperText-root { color: #A1A1AA !important; }
+.admin-app-shell .MuiOutlinedInput-root,
+.admin-login-card .MuiOutlinedInput-root {
+  background: #090909 !important;
+  color: #F5F5F5 !important;
+}
+.admin-app-shell .MuiOutlinedInput-notchedOutline,
+.admin-login-card .MuiOutlinedInput-notchedOutline { border-color: #383838 !important; }
+.admin-app-shell .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline,
+.admin-login-card .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline { border-color: #777777 !important; }
+.admin-app-shell .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline,
+.admin-login-card .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color: #FFFFFF !important; }
+.admin-app-shell .MuiInputLabel-root,
+.admin-login-card .MuiInputLabel-root { color: #A1A1AA !important; }
+.admin-app-shell .MuiSelect-icon { color: #D4D4D8 !important; }
+.admin-app-shell .MuiMenu-paper,
+.admin-app-shell .MuiPopover-paper,
+.admin-app-shell .MuiDialog-paper { background: #151515 !important; color: #F5F5F5 !important; border: 1px solid #303030; }
+.admin-app-shell .MuiMenuItem-root:hover { background: #252525 !important; }
+.admin-app-shell .MuiButton-contained,
+.admin-app-shell .MuiButton-outlined,
+.admin-login-card .MuiButton-root {
+  color: #FFFFFF !important;
+  background: #050505 !important;
+  border: 1px solid #454545 !important;
+  box-shadow: none !important;
+}
+.admin-app-shell .MuiButton-contained:hover,
+.admin-app-shell .MuiButton-outlined:hover,
+.admin-login-card .MuiButton-root:hover {
+  background: #202020 !important;
+  border-color: #777777 !important;
+}
+.admin-app-shell .MuiButton-text { color: #E5E5E5 !important; }
+.admin-app-shell .MuiButton-text:hover { background: #222222 !important; }
+.admin-app-shell .MuiChip-root { background: #1B1B1B; color: #E5E5E5; border-color: #383838; }
+.admin-app-shell .MuiChip-colorSuccess { background: rgba(34,197,94,.12); color: #86EFAC; border-color: rgba(34,197,94,.28); }
+.admin-app-shell .MuiChip-colorError { background: rgba(239,68,68,.12); color: #FCA5A5; border-color: rgba(239,68,68,.28); }
+.admin-app-shell .MuiAlert-root { background: #181818; color: #E5E5E5; border: 1px solid #303030; }
+.admin-app-shell .MuiDataGrid-root { background: #111111; color: #F5F5F5; border-color: #292929 !important; }
+.admin-app-shell .MuiDataGrid-columnHeaders { background: #090909 !important; color: #A1A1AA !important; }
+.admin-app-shell .MuiDataGrid-row:hover { background: #191919 !important; }
+.admin-app-shell .MuiDataGrid-cell,
+.admin-app-shell .MuiDataGrid-columnSeparator,
+.admin-app-shell .MuiDataGrid-footerContainer { border-color: #292929 !important; }
+.admin-app-shell .MuiDataGrid-sortIcon,
+.admin-app-shell .MuiDataGrid-menuIconButton,
+.admin-app-shell .MuiDataGrid-iconButtonContainer { color: #A1A1AA !important; }
+.admin-app-shell .admin-stat-icon,
+.admin-app-shell .admin-stat-icon--purple,
+.admin-app-shell .admin-stat-icon--green,
+.admin-app-shell .admin-stat-icon--warning { background: #202020 !important; color: #FFFFFF !important; }
+.admin-app-shell .admin-welcome { margin-bottom: 24px; padding: 22px 24px; border-radius: 18px; border: 1px solid #292929; background: linear-gradient(120deg,#171717,#0C0C0C 72%); }
+.admin-welcome__greeting { font-size: clamp(21px, 3vw, 29px) !important; font-weight: 800 !important; letter-spacing: -.035em; }
+.admin-app-shell .role-chip { border: 1px solid #444 !important; background: #191919 !important; color: #F5F5F5 !important; }
+.admin-app-shell .role-chip--super { background: #242424 !important; border-color: #666 !important; }
+.admin-app-shell .role-chip .MuiChip-icon { color: #FFFFFF !important; }
+.admin-app-shell .admin-loading { background: #070707; color: #F5F5F5; }
+.admin-app-shell .MuiAvatar-root { flex-shrink: 0; }
+@media (max-width: 1199px) {
+  .admin-app-shell .admin-main-content { margin-left: 0 !important; }
+  .admin-app-shell .admin-appbar { width: 100% !important; margin-left: 0 !important; }
+}
+@media (max-width: 900px) {
+  .admin-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-page-content { padding: 20px 16px 34px; }
+  .admin-overview-lower { grid-template-columns: 1fr; }
+  .admin-table-card { height: 560px !important; }
+}
+@media (max-width: 560px) {
+  .admin-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .admin-stat-card .MuiCardContent-root { padding: 13px !important; }
+  .admin-stat-card .MuiTypography-h4 { font-size: 25px !important; }
+  .admin-page-content { padding: 16px 11px 28px; }
+  .admin-welcome { padding: 17px !important; }
+  .admin-appbar .MuiToolbar-root { gap: 6px; padding-inline: 8px; }
+  .admin-appbar .MuiChip-root { max-width: 104px; }
+  .admin-appbar .MuiChip-label { padding-inline: 7px; font-size: 10px; }
+  .admin-table-card { height: 590px !important; }
+}
+@media (max-width: 360px) {
+  .admin-stat-grid { grid-template-columns: 1fr; }
+}
+
+/* Keep profile and integration placeholders consistent with the dark console. */
+.admin-app-shell .MuiAvatar-root {
+  background-color: #242424 !important;
+  color: #FFFFFF !important;
+  border-color: #3B3B3B !important;
+}
+.admin-app-shell .admin-nav-group + .MuiList-root { color: #E5E5E5; }
+.admin-app-shell .MuiDataGrid-cellContent { color: #E5E5E5; }
+.admin-app-shell .MuiDataGrid-columnHeaderTitle { color: #D4D4D8; }
+.admin-app-shell .MuiFormControlLabel-label { color: #E5E5E5; }
+.admin-app-shell .MuiInputBase-input.Mui-disabled,
+.admin-app-shell .MuiInputBase-input.Mui-disabled + fieldset { color: #A1A1AA; -webkit-text-fill-color: #A1A1AA; }

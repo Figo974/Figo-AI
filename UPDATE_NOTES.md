@@ -31,3 +31,7 @@ Server JavaScript syntax and the edited React/JavaScript source files were synta
 - Google sign-in remains available as its own button.
 - Replaced generic FigoAI brand symbols in the login and administrator headers with the project's `/logo-mark.png` asset. The shared `Icons.Logo` component now uses the same brand asset.
 - Administrator contained and outlined action buttons now use a black background with white text for stronger visual consistency.
+
+
+## Administration console follow-up
+See `ADMIN_CONSOLE_UPDATE.md` for the dark, responsive administrator/super-administrator console, live database metrics, profile photo support, admin-first routing, Chat workspace link, and customer support request flow.
