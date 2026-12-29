@@ -274,3 +274,203 @@
 .admin-app-shell .MuiFormControlLabel-label { color: #E5E5E5; }
 .admin-app-shell .MuiInputBase-input.Mui-disabled,
 .admin-app-shell .MuiInputBase-input.Mui-disabled + fieldset { color: #A1A1AA; -webkit-text-fill-color: #A1A1AA; }
+
+
+/* Accessible scrolling and responsive layout for every administrator section. */
+.admin-app-shell {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Each selected admin page scrolls independently beneath the fixed top bar. */
+.admin-app-shell .admin-main-content {
+  width: auto;
+  height: 100vh;
+  height: 100dvh;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #555555 #111111;
+}
+
+.admin-app-shell .admin-main-content::-webkit-scrollbar,
+.admin-app-shell .admin-drawer-nav::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.admin-app-shell .admin-main-content::-webkit-scrollbar-track,
+.admin-app-shell .admin-drawer-nav::-webkit-scrollbar-track {
+  background: #111111;
+  border-radius: 8px;
+}
+.admin-app-shell .admin-main-content::-webkit-scrollbar-thumb,
+.admin-app-shell .admin-drawer-nav::-webkit-scrollbar-thumb {
+  background: #4A4A4A;
+  border: 2px solid #111111;
+  border-radius: 8px;
+}
+.admin-app-shell .admin-main-content::-webkit-scrollbar-thumb:hover,
+.admin-app-shell .admin-drawer-nav::-webkit-scrollbar-thumb:hover {
+  background: #777777;
+}
+
+/* Keep the full navigation available on short screens and small tablets. */
+.admin-app-shell .MuiDrawer-paper {
+  display: flex;
+  flex-direction: column;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: 100dvh;
+  overflow: hidden !important;
+}
+.admin-app-shell .admin-drawer-brand,
+.admin-app-shell .MuiDrawer-paper > .MuiDivider-root,
+.admin-app-shell .MuiDrawer-paper > div:last-child {
+  flex: 0 0 auto;
+}
+.admin-app-shell .admin-drawer-nav {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #4A4A4A #0B0B0B;
+}
+
+.admin-app-shell .admin-page-content {
+  width: 100%;
+  min-width: 0;
+  min-height: calc(100dvh - 68px);
+  overflow: visible;
+  padding-bottom: max(48px, env(safe-area-inset-bottom));
+}
+.admin-app-shell .admin-table-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.admin-app-shell .admin-table-card .MuiDataGrid-root {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.admin-app-shell .admin-table-card .MuiDataGrid-main,
+.admin-app-shell .admin-table-card .MuiDataGrid-virtualScroller {
+  min-width: 0;
+}
+.admin-app-shell .admin-table-card .MuiDataGrid-virtualScroller {
+  overflow: auto !important;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.admin-app-shell .admin-table-card .MuiDataGrid-virtualScroller::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.admin-app-shell .admin-table-card .MuiDataGrid-virtualScroller::-webkit-scrollbar-thumb {
+  background: #4A4A4A;
+  border-radius: 8px;
+}
+.admin-app-shell .admin-table-card .MuiDataGrid-virtualScroller::-webkit-scrollbar-track {
+  background: #111111;
+}
+.admin-app-shell .admin-overview-lower,
+.admin-app-shell .admin-settings-grid,
+.admin-app-shell .admin-stat-grid,
+.admin-app-shell .MuiStack-root,
+.admin-app-shell .MuiCard-root,
+.admin-app-shell .MuiPaper-root {
+  min-width: 0;
+}
+.admin-app-shell .MuiDialog-paper {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 1199px) {
+  .admin-app-shell .admin-main-content {
+    width: 100%;
+    margin-left: 0 !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .admin-app-shell .admin-page-content {
+    padding-inline: clamp(12px, 3vw, 20px);
+  }
+  .admin-app-shell .admin-overview-lower,
+  .admin-app-shell .admin-settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-app-shell .admin-table-card {
+    height: min(560px, 68dvh) !important;
+    min-height: 340px;
+  }
+}
+
+@media (max-width: 600px) {
+  .admin-app-shell .admin-page-content {
+    padding: 14px 12px max(32px, env(safe-area-inset-bottom));
+  }
+  .admin-app-shell .admin-welcome {
+    margin-bottom: 16px;
+    padding: 16px;
+  }
+  .admin-app-shell .admin-welcome__greeting {
+    font-size: clamp(20px, 5.5vw, 26px) !important;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .admin-app-shell .admin-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .admin-app-shell .admin-overview-lower {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-app-shell .admin-table-card {
+    height: min(520px, 65dvh) !important;
+    min-height: 320px;
+    border-radius: 14px !important;
+  }
+  .admin-app-shell .MuiDataGrid-cell,
+  .admin-app-shell .MuiDataGrid-columnHeaderTitle {
+    font-size: 11px;
+  }
+  .admin-app-shell .MuiDialog-container {
+    padding: 10px;
+  }
+  .admin-app-shell .MuiDialog-paper {
+    width: calc(100% - 12px);
+    margin: 6px;
+  }
+}
+
+@media (max-width: 380px) {
+  .admin-app-shell .admin-stat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-app-shell .admin-appbar .MuiToolbar-root {
+    min-height: 60px !important;
+  }
+  .admin-app-shell .admin-page-content {
+    padding-inline: 9px;
+  }
+  .admin-app-shell .admin-table-card {
+    min-height: 300px;
+  }
+}

@@ -14,6 +14,8 @@ async function parseError(res, fallback) {
   const data = await res.json().catch(() => null);
   const err = new Error(data?.error || fallback);
   err.status = res.status;
+  if (data?.code) err.code = data.code;
+  if (data?.limit != null) err.limit = Number(data.limit);
   return err;
 }
 

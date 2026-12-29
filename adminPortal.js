@@ -434,12 +434,32 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
     return res.status(201).json({ success: true, id: result.insertId });
   });
 
+  app.get("/api/admin/portal/support/unread-count", authenticate, requireAdmin, async (req, res) => {
+    try {
+      const [[row]] = await pool.query("SELECT COUNT(*)::int AS count FROM support_tickets WHERE admin_read_at IS NULL");
+      return res.json({ success: true, unreadCount: Number(row?.count || 0) });
+    } catch (error) {
+      console.error("Unread support count error:", error.message);
+      return res.status(500).json({ success: false, error: "Could not load unread support count." });
+    }
+  });
+
   app.get("/api/admin/portal/support", authenticate, requireAdmin, async (req, res) => {
-    const [rows] = await pool.query(`
-      SELECT t.id, t.subject, t.message, t.priority, t.status, t.created_at, t.updated_at, u.email, u.username
-      FROM support_tickets t LEFT JOIN users u ON u.id = t.user_id ORDER BY t.created_at DESC LIMIT 300
-    `);
-    return res.json({ success: true, tickets: rows });
+    try {
+      const [rows] = await pool.query(`
+        SELECT t.id, t.subject, t.message, t.priority, t.status, t.admin_read_at, t.created_at, t.updated_at, u.email, u.username
+        FROM support_tickets t LEFT JOIN users u ON u.id = t.user_id ORDER BY t.created_at DESC LIMIT 300
+      `);
+      const [[unreadRow]] = await pool.query("SELECT COUNT(*)::int AS count FROM support_tickets WHERE admin_read_at IS NULL");
+      return res.json({
+        success: true,
+        unreadCount: Number(unreadRow?.count || 0),
+        tickets: rows.map((row) => ({ ...row, isUnread: !row.admin_read_at })),
+      });
+    } catch (error) {
+      console.error("Admin support list error:", error.message);
+      return res.status(500).json({ success: false, error: "Could not load support requests." });
+    }
   });
 
   app.get("/api/support/my-tickets", authenticate, async (req, res) => {
@@ -465,12 +485,22 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
     return res.status(201).json({ success: true, id: result.insertId });
   });
 
+  app.patch("/api/admin/portal/support/:id/read", authenticate, requireAdmin, async (req, res) => {
+    const [result] = await pool.query(
+      "UPDATE support_tickets SET admin_read_at = COALESCE(admin_read_at, NOW()) WHERE id = ?",
+      [req.params.id]
+    );
+    if (!result.affectedRows) return res.status(404).json({ success: false, error: "Ticket not found." });
+    await writeAudit(pool, req, "support_ticket.marked_read", "support_ticket", req.params.id, {});
+    return res.json({ success: true });
+  });
+
   app.patch("/api/admin/portal/support/:id", authenticate, requireAdmin, async (req, res) => {
     const status = String(req.body?.status || "");
     const priority = String(req.body?.priority || "normal");
     if (!["open", "in_progress", "resolved", "closed"].includes(status)) return res.status(400).json({ success: false, error: "Invalid ticket status." });
     if (!["low", "normal", "high", "urgent"].includes(priority)) return res.status(400).json({ success: false, error: "Invalid ticket priority." });
-    const [result] = await pool.query("UPDATE support_tickets SET status = ?, priority = ?, updated_at = NOW() WHERE id = ?", [status, priority, req.params.id]);
+    const [result] = await pool.query("UPDATE support_tickets SET status = ?, priority = ?, admin_read_at = COALESCE(admin_read_at, NOW()), updated_at = NOW() WHERE id = ?", [status, priority, req.params.id]);
     if (!result.affectedRows) return res.status(404).json({ success: false, error: "Ticket not found." });
     await writeAudit(pool, req, "support_ticket.updated", "support_ticket", req.params.id, { status, priority });
     return res.json({ success: true });

@@ -283,6 +283,7 @@ function AdminPortal() {
   const [invites, setInvites] = useState([]);
   const [reports, setReports] = useState([]);
   const [tickets, setTickets] = useState([]);
+  const [unreadSupportCount, setUnreadSupportCount] = useState(0);
   const [audit, setAudit] = useState([]);
   const [settings, setSettings] = useState(null);
   const [socialAccounts, setSocialAccounts] = useState([]);
@@ -306,6 +307,15 @@ function AdminPortal() {
   const activeTitle = navItems.find((item) => item.id === tab)?.label || "Overview";
 
   const notify = useCallback((message, severity = "success") => setNotice({ open: true, message, severity }), []);
+
+  const refreshUnreadSupportCount = useCallback(async () => {
+    try {
+      const data = await adminRequest("/api/admin/portal/support/unread-count");
+      setUnreadSupportCount(Math.max(0, Number(data.unreadCount) || 0));
+    } catch {
+      // Keep the last known count while offline; the regular refresh will retry.
+    }
+  }, []);
 
   const loadIdentity = useCallback(async () => {
     const data = await adminRequest("/api/admin/portal/me");
@@ -351,7 +361,9 @@ function AdminPortal() {
       } else if (page === "reports") {
         const data = await adminRequest("/api/admin/portal/reports"); setReports(data.reports || []);
       } else if (page === "support") {
-        const data = await adminRequest("/api/admin/portal/support"); setTickets(data.tickets || []);
+        const data = await adminRequest("/api/admin/portal/support");
+        setTickets(data.tickets || []);
+        setUnreadSupportCount(Number(data.unreadCount ?? (data.tickets || []).filter((ticket) => ticket.isUnread).length) || 0);
       } else if (page === "audit" && isSuperAdmin) {
         const data = await adminRequest("/api/admin/portal/audit"); setAudit(data.logs || []);
       } else if (page === "settings" && isSuperAdmin) {
@@ -368,6 +380,18 @@ function AdminPortal() {
   }, [tab, user, isSuperAdmin, notify]);
 
   useEffect(() => { if (user) refreshPage(tab); }, [user, tab, refreshPage]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    refreshUnreadSupportCount();
+    const timer = window.setInterval(refreshUnreadSupportCount, 15000);
+    const onFocus = () => refreshUnreadSupportCount();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [user, refreshUnreadSupportCount]);
 
   useEffect(() => {
     if (loading || !user) return;
@@ -510,9 +534,22 @@ function AdminPortal() {
     catch (error) { notify(error.message, "error"); }
   };
 
+  const markTicketRead = async (row) => {
+    if (!row.isUnread) return;
+    try {
+      await adminRequest(`/api/admin/portal/support/${row.id}/read`, { method: "PATCH" });
+      setTickets((old) => old.map((ticket) => ticket.id === row.id ? { ...ticket, isUnread: false, admin_read_at: new Date().toISOString() } : ticket));
+      setUnreadSupportCount((count) => Math.max(0, count - 1));
+    } catch (error) { notify(error.message, "error"); }
+  };
+
   const changeTicketStatus = async (row, status) => {
-    try { await adminRequest(`/api/admin/portal/support/${row.id}`, { method: "PATCH", body: JSON.stringify({ status, priority: row.priority || "normal" }) }); setTickets((old) => old.map((r) => r.id === row.id ? { ...r, status } : r)); notify("Support ticket updated."); }
-    catch (error) { notify(error.message, "error"); }
+    try {
+      await adminRequest(`/api/admin/portal/support/${row.id}`, { method: "PATCH", body: JSON.stringify({ status, priority: row.priority || "normal" }) });
+      setTickets((old) => old.map((ticket) => ticket.id === row.id ? { ...ticket, status, isUnread: false, admin_read_at: ticket.admin_read_at || new Date().toISOString() } : ticket));
+      if (row.isUnread) setUnreadSupportCount((count) => Math.max(0, count - 1));
+      notify("Support ticket updated.");
+    } catch (error) { notify(error.message, "error"); }
   };
 
   if (loading) return <ThemeProvider theme={THEME}><CssBaseline /><LoadingScreen /></ThemeProvider>;
@@ -545,10 +582,12 @@ function AdminPortal() {
   ];
 
   const ticketColumns = [
-    { field: "subject", headerName: "Subject", flex: 1, minWidth: 180 },
+    { field: "subject", headerName: "Subject", flex: 1, minWidth: 180, renderCell: (p) => <Stack direction="row" spacing={0.8} alignItems="center" minWidth={0}><Typography noWrap fontSize={13} fontWeight={p.row.isUnread ? 750 : 500}>{p.value}</Typography>{p.row.isUnread && <Chip size="small" color="error" label="New" sx={{ height: 20, fontSize: 10 }} />}</Stack> },
     { field: "email", headerName: "Customer", flex: 1, minWidth: 180 },
+    { field: "message", headerName: "Message", flex: 1.35, minWidth: 240, renderCell: (p) => <Tooltip title={p.value || ""}><Typography noWrap fontSize={12.5} color="text.secondary">{p.value}</Typography></Tooltip> },
     { field: "priority", headerName: "Priority", width: 110, renderCell: (p) => <Chip size="small" label={p.value || "normal"} color={p.value === "urgent" || p.value === "high" ? "warning" : "default"} /> },
     { field: "status", headerName: "Status", width: 160, renderCell: (p) => <TextField select size="small" value={p.value} onChange={(e) => changeTicketStatus(p.row, e.target.value)} sx={{ minWidth: 140 }}>{["open", "in_progress", "resolved", "closed"].map((s) => <MenuItem key={s} value={s}>{s.replace("_", " ")}</MenuItem>)}</TextField> },
+    { field: "readState", headerName: "Read", width: 125, sortable: false, renderCell: (p) => p.row.isUnread ? <Button size="small" color="error" onClick={() => markTicketRead(p.row)}>Mark read</Button> : <Chip size="small" variant="outlined" label="Read" color="success" /> },
     { field: "created_at", headerName: "Received", width: 160, valueFormatter: (v) => v ? new Date(v).toLocaleDateString() : "—" },
   ];
 
@@ -584,6 +623,8 @@ function AdminPortal() {
           <Typography fontWeight={750}>Action queue</Typography>
           <Typography color="text.secondary" fontSize={13} sx={{ mt: 0.7 }}>Requests that may need your attention.</Typography>
           <Stack direction="row" justifyContent="space-between" alignItems="center" py={1.6}><Box><Typography fontWeight={650}>Open support tickets</Typography><Typography color="text.secondary" fontSize={12}>Customer requests waiting</Typography></Box><Chip label={overview?.openTickets ?? 0} /></Stack>
+          <Divider />
+          <Stack direction="row" justifyContent="space-between" alignItems="center" py={1.6}><Box><Typography fontWeight={650}>Unread support messages</Typography><Typography color="text.secondary" fontSize={12}>New requests not yet marked as read</Typography></Box><Chip label={unreadSupportCount} color={unreadSupportCount > 0 ? "error" : "default"} /></Stack>
           <Divider />
           <Stack direction="row" justifyContent="space-between" alignItems="center" py={1.6}><Box><Typography fontWeight={650}>Open reports</Typography><Typography color="text.secondary" fontSize={12}>Content and account reports</Typography></Box><Chip label={overview?.openReports ?? 0} /></Stack>
           <Divider />
@@ -651,7 +692,7 @@ function AdminPortal() {
   const drawerContent = <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
     <Box className="admin-drawer-brand"><Box component="img" className="admin-brand-mark" src="/logo-mark.png" alt="FigoAI logo" /><Box><Typography fontWeight={750}>FigoAI</Typography><Typography variant="caption" color="text.secondary">Administration</Typography></Box></Box>
     <Divider />
-    <Box sx={{ overflowY: "auto", flex: 1, py: 1.5 }}>{["Workspace", ...(isSuperAdmin ? ["Super admin"] : [])].map((group) => <Box key={group} sx={{ mb: 1.4 }}><Typography className="admin-nav-group">{group}</Typography><List dense disablePadding>{navItems.filter((item) => item.group === group).map((item) => <ListItemButton key={item.id} selected={tab === item.id} onClick={() => selectTab(item.id)} sx={{ mx: 1.1, borderRadius: 999, minHeight: 44, mb: 0.25 }}><ListItemIcon sx={{ minWidth: 38, color: tab === item.id ? "primary.main" : "text.secondary" }}><MaterialIcon name={item.icon} size={21} filled={tab === item.id} /></ListItemIcon><ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 13.5, fontWeight: tab === item.id ? 700 : 550 }} /></ListItemButton>)}</List></Box>)}</Box>
+    <Box className="admin-drawer-nav" sx={{ overflowY: "auto", flex: "1 1 auto", minHeight: 0, py: 1.5 }}>{["Workspace", ...(isSuperAdmin ? ["Super admin"] : [])].map((group) => <Box key={group} sx={{ mb: 1.4 }}><Typography className="admin-nav-group">{group}</Typography><List dense disablePadding>{navItems.filter((item) => item.group === group).map((item) => <ListItemButton key={item.id} selected={tab === item.id} onClick={() => selectTab(item.id)} sx={{ mx: 1.1, borderRadius: 999, minHeight: 44, mb: 0.25 }}><ListItemIcon sx={{ minWidth: 38, color: tab === item.id ? "primary.main" : "text.secondary" }}><MaterialIcon name={item.icon} size={21} filled={tab === item.id} /></ListItemIcon><ListItemText primary={<Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}><Box component="span">{item.label}</Box>{item.id === "support" && unreadSupportCount > 0 && <Chip size="small" color="error" label={unreadSupportCount > 99 ? "99+" : unreadSupportCount} sx={{ height: 20, minWidth: 22, fontSize: 10.5, fontWeight: 800 }} />}</Stack>} primaryTypographyProps={{ fontSize: 13.5, fontWeight: tab === item.id ? 700 : 550 }} /></ListItemButton>)}</List></Box>)}</Box>
     <Divider /><Box sx={{ p: 1.6 }}><Stack direction="row" alignItems="center" spacing={1.2}><Avatar src={user.avatar_url || undefined} sx={{ width: 36, height: 36, bgcolor: "#242424", color: "#FFFFFF", border: "1px solid #3B3B3B", fontSize: 14, fontWeight: 750 }}>{getAdminInitial(user)}</Avatar><Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={650} fontSize={12.5} noWrap>{user.display_name || user.username}</Typography><Stack direction="row" spacing={0.5} alignItems="center"><MaterialIcon name={isSuperAdmin ? "verified_user" : "admin_panel_settings"} size={13} /><Typography color="text.secondary" fontSize={11} noWrap>{isSuperAdmin ? "Super Admin" : "Admin"}</Typography></Stack></Box><Tooltip title="Sign out"><IconButton size="small" onClick={handleLogout}><MaterialIcon name="logout" size={19} /></IconButton></Tooltip></Stack></Box>
   </Box>;
 

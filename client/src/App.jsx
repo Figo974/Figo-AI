@@ -2365,8 +2365,22 @@ function SupportView({ user, onSignIn }) {
   );
 }
 
+const MAX_RECENT_CHATS = 10;
+
+function getChatGreeting(date = new Date()) {
+  const hour = date.getHours();
+  if (hour >= 5 && hour < 12) return "Good morning ☀️";
+  if (hour >= 12 && hour < 17) return "Good afternoon 🌤️";
+  return "Good evening 🌙";
+}
+
+function isAdminChatUser(user) {
+  return Boolean(user?.isAdmin || user?.isSuperAdmin || user?.role === "admin" || user?.role === "super_admin");
+}
+
 export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccount, onSwitchAccount }) {
   const chatsKey = `figoai_chats_${user.id}`;
+  const adminChatUser = isAdminChatUser(user);
 
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -2433,6 +2447,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   const [renameValue, setRenameValue] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [showChatLimitModal, setShowChatLimitModal] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const chatMenuRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -2525,16 +2540,22 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
         return merged;
       });
       chatsSyncedRef.current = true;
-      if (merged) syncChats(merged).catch(() => {});
+      if (merged) syncChats(merged).catch((error) => {
+        if (error.code === "CHAT_LIMIT_REACHED" && !adminChatUser) setShowChatLimitModal(true);
+      });
     }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (user.isGuest || !chatsSyncedRef.current) return;
-    const t = setTimeout(() => { syncChats(chats).catch(() => {}); }, 1200);
+    const t = setTimeout(() => {
+      syncChats(chats).catch((error) => {
+        if (error.code === "CHAT_LIMIT_REACHED" && !adminChatUser) setShowChatLimitModal(true);
+      });
+    }, 1200);
     return () => clearTimeout(t);
-  }, [chats]);
+  }, [chats, user.isGuest, adminChatUser]);
 
   // Auto-save current conversation
   useEffect(() => {
@@ -2744,6 +2765,10 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   };
 
   const createNewChat = () => {
+    if (!user.isGuest && !adminChatUser && chats.length >= MAX_RECENT_CHATS) {
+      setShowChatLimitModal(true);
+      return;
+    }
     setActiveView('chat'); setActiveChat(null); setMessages([]); setAttachments([]); setDismissedSuggestions([]); inputRef.current?.focus();
   };
 
@@ -2757,6 +2782,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
         if (showProfile) return setShowProfile(false);
         if (showSearchModal) return setShowSearchModal(false);
         if (deleteTarget) return setDeleteTarget(null);
+        if (showChatLimitModal) return setShowChatLimitModal(false);
         if (showAttachMenu) return setShowAttachMenu(false);
         if (openChatMenuId) return setOpenChatMenuId(null);
         if (showEmoji) return setShowEmoji(false);
@@ -2773,7 +2799,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
     };
     document.addEventListener('keydown', handleShortcut);
     return () => document.removeEventListener('keydown', handleShortcut);
-  }, [showSettings, showProfile, showSearchModal, deleteTarget, showAttachMenu, openChatMenuId, showEmoji, showUserMenu, createNewChat]);
+  }, [showSettings, showProfile, showSearchModal, deleteTarget, showChatLimitModal, showAttachMenu, openChatMenuId, showEmoji, showUserMenu, createNewChat]);
 
   const deleteChat = (chatId) => {
     setChats(prev => prev.filter(c => c.id !== chatId));
@@ -2897,6 +2923,10 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
     e.preventDefault();
     const text = input.trim();
     if(!text || composerDisabled) return;
+    if (!user.isGuest && !adminChatUser && !activeChat && chats.length >= MAX_RECENT_CHATS) {
+      setShowChatLimitModal(true);
+      return;
+    }
     const userMsg = { role:"user", content:text, attachments:[...attachments], likes:0 };
     const priorMessages = messages;
     setInput(""); setAttachments([]);
@@ -3164,13 +3194,16 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
             <header className="header">
               <button className="header__menu-btn header__menu-btn--mobile" onClick={()=>setSidebarOpen(true)} title="Open menu"><Icons.Menu/></button>
               <div className="header__title header__title--mobile">FigoAI</div>
+              {adminChatUser && <a className="admin-chat-back-link" href="/admin"><Icons.Shield size={16}/> Back to Admin</a>}
             </header>
 
             <div className="chat-area">
               {messages.length===0 && !loading ? (
                 <div className="welcome">
                   <div className="welcome__icon"><img src="/logo-mark.png" alt="" /></div>
-                  <h1>Ready when you are, {user.displayName||user.username}</h1>
+                  <p className="welcome__greeting">{getChatGreeting()}</p>
+                  <h1>{user.displayName || user.username}</h1>
+                  <p className="welcome__subtitle">What would you like to explore today?</p>
                   <div className="welcome__composer">{renderComposer()}</div>
                   <p className="input-hint">Figo AI can make mistakes. Check important info.</p>
 
@@ -3230,6 +3263,20 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
           onConfirm={()=>{ deleteChat(deleteTarget.id); setDeleteTarget(null); }}
           onOpenSettings={()=>setShowSettings(true)}
         />
+      )}
+      {showChatLimitModal && (
+        <div className="modal-overlay chat-limit-overlay" onClick={() => setShowChatLimitModal(false)}>
+          <div className="delete-modal chat-limit-modal" role="dialog" aria-modal="true" aria-labelledby="chat-limit-title" onClick={(event) => event.stopPropagation()}>
+            <div className="chat-limit-modal__icon"><Icons.MessageSquare size={22}/></div>
+            <h3 id="chat-limit-title">Your 10 recent chats are full</h3>
+            <p>You have reached the limit of 10 saved chats. To start a new chat, first delete one or more previous chats from Recents.</p>
+            <p className="delete-modal__hint">{chats.length} of {MAX_RECENT_CHATS} saved chats are currently in your history.</p>
+            <div className="delete-modal__actions">
+              <button className="btn-cancel" onClick={() => setShowChatLimitModal(false)}>Not now</button>
+              <button className="btn-primary" onClick={() => { setShowChatLimitModal(false); setSidebarOpen(true); setRecentsCollapsed(false); }}>View Recents</button>
+            </div>
+          </div>
+        </div>
       )}
       {workspaceOpen && <WorkspacePanel workspace={workspace} onClose={()=>setWorkspaceOpen(false)}/>}
       {showProfile && <ProfilePanel user={user} onUpdate={onUpdateUser} onClose={()=>setShowProfile(false)}/>}

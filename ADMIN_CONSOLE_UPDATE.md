@@ -20,3 +20,11 @@ If a hosting provider already has a `SUPER_ADMIN_EMAIL` environment variable set
 
 ## Run
 Install the server and client dependencies, configure `.env` from `.env.example`, and start with `npm run dev`.
+
+## Chat and support follow-up
+- The chat welcome screen shows a local-time greeting for regular users and administrators.
+- Administrators who open chat see a **Back to Admin** link in the chat header.
+- Regular signed-in users can keep up to 10 saved chats. When they reach the limit, starting a new chat shows a message asking them to delete one or more previous chats. Guests are not subject to this saved-chat limit because guest chats are not persisted; administrators are exempt.
+- The 10-chat limit is enforced in the chat UI and again by the authenticated `/api/chats` sync endpoint. A `409 CHAT_LIMIT_REACHED` response protects the server-side record as well.
+- New support tickets are marked unread for administrators. The admin navigation shows an unread count, the overview shows an unread-support summary, and administrators can mark each ticket as read or update its status.
+- Existing support databases receive the `admin_read_at` column through the normal database initialization migration.

@@ -1035,3 +1035,15 @@ button.account-row:hover .account-row__value{color:#fff}
   .support-view__form-footer { align-items: stretch; flex-direction: column; }
   .support-view__form-footer button { width: 100%; }
 }
+
+/* Shared chat greeting and administrator return navigation. */
+.welcome__greeting{font-size:14px;font-weight:700;letter-spacing:.01em;color:#a1a1aa;margin:0 0 8px}
+.welcome__subtitle{font-size:14px;color:#8b8b90;margin:-16px 0 26px}
+.admin-chat-back-link{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 13px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:#111;color:#f4f4f5;text-decoration:none;font-size:13px;font-weight:650;white-space:nowrap;transition:background .15s,border-color .15s}
+.admin-chat-back-link:hover{background:#202020;border-color:rgba(255,255,255,.28);color:#fff}
+.chat-limit-overlay{z-index:10050;padding:18px}
+.chat-limit-modal{max-width:440px}
+.chat-limit-modal__icon{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.08);color:#f4f4f5;display:flex;align-items:center;justify-content:center;margin-bottom:15px}
+.chat-limit-modal .btn-primary{border-radius:10px;padding:10px 16px;background:#fff;color:#080808}
+.chat-limit-modal .btn-primary:hover{background:#e4e4e7}
+@media(max-width:600px){.header{padding:12px 14px;gap:8px}.admin-chat-back-link{font-size:12px;padding:7px 10px}.welcome__subtitle{margin-top:-18px;margin-bottom:22px}.chat-limit-modal{width:100%;padding:20px}}

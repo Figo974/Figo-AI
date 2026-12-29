@@ -299,6 +299,9 @@ async function initDb() {
       CONSTRAINT fk_support_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
     )
   `);
+  // Track whether an administrator has reviewed each incoming support request.
+  // Existing tickets remain unread until an admin explicitly marks them read.
+  await ensureColumn("support_tickets", "admin_read_at", "admin_read_at TIMESTAMP NULL");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS social_oauth_states (
