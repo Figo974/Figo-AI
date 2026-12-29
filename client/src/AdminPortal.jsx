@@ -14,7 +14,7 @@ const DRAWER_WIDTH = 252;
 const THEME = createTheme({
   palette: {
     mode: "light",
-    primary: { main: "#6750A4", dark: "#4F378B", light: "#EADDFF", contrastText: "#FFFFFF" },
+    primary: { main: "#111111", dark: "#000000", light: "#333333", contrastText: "#FFFFFF" },
     secondary: { main: "#625B71" },
     background: { default: "#F7F6FA", paper: "#FFFFFF" },
     text: { primary: "#1C1B1F", secondary: "#625F68" },
@@ -139,7 +139,7 @@ function LoginPanel({ error, onErrorClear, onLoggedIn }) {
       <Card className="admin-login-card" elevation={0}>
         <CardContent sx={{ p: { xs: 3, sm: 3.5 }, "&:last-child": { pb: 3.5 } }}>
           <Box className="admin-brand-lockup">
-            <Box className="admin-brand-mark"><MaterialIcon name="auto_awesome" size={25} /></Box>
+            <Box component="img" className="admin-brand-mark" src="/logo-mark.png" alt="FigoAI logo" />
             <Box><Typography fontWeight={750} fontSize={17}>Figo Console</Typography><Typography variant="caption" color="text.secondary">Secure administration</Typography></Box>
           </Box>
           <Typography variant="h5" sx={{ mt: 3, mb: 0.75 }}>{inviteToken ? "Accept admin invitation" : "Welcome back"}</Typography>
@@ -534,7 +534,7 @@ function AdminPortal() {
   })();
 
   const drawerContent = <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
-    <Box className="admin-drawer-brand"><Box className="admin-brand-mark"><MaterialIcon name="auto_awesome" size={22} /></Box><Box><Typography fontWeight={750}>Figo Console</Typography><Typography variant="caption" color="text.secondary">Administration</Typography></Box></Box>
+    <Box className="admin-drawer-brand"><Box component="img" className="admin-brand-mark" src="/logo-mark.png" alt="FigoAI logo" /><Box><Typography fontWeight={750}>FigoAI</Typography><Typography variant="caption" color="text.secondary">Administration</Typography></Box></Box>
     <Divider />
     <Box sx={{ overflowY: "auto", flex: 1, py: 1.5 }}>{["Workspace", ...(isSuperAdmin ? ["Super admin"] : [])].map((group) => <Box key={group} sx={{ mb: 1.4 }}><Typography className="admin-nav-group">{group}</Typography><List dense disablePadding>{navItems.filter((item) => item.group === group).map((item) => <ListItemButton key={item.id} selected={tab === item.id} onClick={() => selectTab(item.id)} sx={{ mx: 1.1, borderRadius: 999, minHeight: 44, mb: 0.25 }}><ListItemIcon sx={{ minWidth: 38, color: tab === item.id ? "primary.main" : "text.secondary" }}><MaterialIcon name={item.icon} size={21} filled={tab === item.id} /></ListItemIcon><ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 13.5, fontWeight: tab === item.id ? 700 : 550 }} /></ListItemButton>)}</List></Box>)}</Box>
     <Divider /><Box sx={{ p: 1.6 }}><Stack direction="row" alignItems="center" spacing={1.2}><Avatar sx={{ width: 34, height: 34, bgcolor: "primary.light", color: "primary.dark", fontSize: 14 }}>{(user.display_name || user.username || "F").slice(0, 1).toUpperCase()}</Avatar><Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={650} fontSize={12.5} noWrap>{user.display_name || user.username}</Typography><Typography color="text.secondary" fontSize={11} noWrap>{isSuperAdmin ? "Super admin" : "Admin"}</Typography></Box><Tooltip title="Sign out"><IconButton size="small" onClick={handleLogout}><MaterialIcon name="logout" size={19} /></IconButton></Tooltip></Stack></Box>

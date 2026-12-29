@@ -24,3 +24,10 @@ Do not commit `.env` or any real API credentials to GitHub.
 ## Verification
 
 Server JavaScript syntax and the edited React/JavaScript source files were syntax-checked. A full Vite production build was not completed in this environment because installing the frontend dependencies timed out.
+
+## Login and administrator visual update
+
+- The initial sign-in screen now presents a single email field and a black **Continue** button. Continuing advances to the existing password step, preserving the current email/password authentication API.
+- Google sign-in remains available as its own button.
+- Replaced generic FigoAI brand symbols in the login and administrator headers with the project's `/logo-mark.png` asset. The shared `Icons.Logo` component now uses the same brand asset.
+- Administrator contained and outlined action buttons now use a black background with white text for stronger visual consistency.

@@ -772,3 +772,61 @@
   .login-card.login-card--simple { padding: 23px 16px 18px; }
   .login-card__simple-heading { font-size: 22px; }
 }
+
+
+/* Black primary action and compact email-first sign-in. */
+.login-card__brand-mark {
+  overflow: hidden;
+  background: #050505;
+  border: 1px solid rgba(255,255,255,.13);
+}
+.login-card__brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.login-card__submit {
+  background: #050505;
+  color: #fff;
+  border: 1px solid #050505;
+  box-shadow: none;
+}
+.login-card__submit:hover:not(:disabled) {
+  background: #242424;
+  color: #fff;
+  box-shadow: 0 5px 16px rgba(0,0,0,.24);
+}
+.login-card__submit:disabled {
+  background: #363636;
+  color: rgba(255,255,255,.72);
+}
+.login-card__account-email {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid #49454f;
+  border-radius: 13px;
+  color: #e6e0eb;
+  background: #24212b;
+  font-size: 13px;
+}
+.login-card__account-email > span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.login-card__account-email button {
+  padding: 5px 0 5px 8px;
+  border: 0;
+  color: #fff;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.login-card__account-email button:hover { text-decoration: underline; }

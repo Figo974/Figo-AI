@@ -43,6 +43,13 @@ export default function Login({ onLogin, onGuest, oauthError, onCancel, resetTok
     clearMessages();
     const cleanEmail = email.trim().toLowerCase();
     if (mode !== "reset" && !emailPattern.test(cleanEmail)) return setError("Enter a valid email address.");
+
+    // The first sign-in step asks only for an email. Password entry is shown
+    // on the next screen so the initial login card stays focused and simple.
+    if (mode === "signin") {
+      setMode("password");
+      return;
+    }
     if (mode !== "forgot" && !password) return setError("Enter your password.");
     if (mode === "register") {
       if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username.trim())) return setError("Username must be 3–32 characters and use letters, numbers, dots, underscores or hyphens.");
@@ -69,7 +76,7 @@ export default function Login({ onLogin, onGuest, oauthError, onCancel, resetTok
       } else if (mode === "register") {
         const data = await registerUser(username.trim(), cleanEmail, password);
         onLogin(data);
-      } else {
+      } else if (mode === "password") {
         const data = await loginUser(cleanEmail, password);
         onLogin(data);
       }
@@ -87,17 +94,17 @@ export default function Login({ onLogin, onGuest, oauthError, onCancel, resetTok
     setMode(nextMode);
   };
 
-  const heading = mode === "register" ? "Create your account" : mode === "forgot" ? "Reset your password" : mode === "reset" ? "Choose a new password" : "Welcome to FigoAI";
-  const submitLabel = mode === "register" ? "Create account" : mode === "forgot" ? "Send reset instructions" : mode === "reset" ? "Save new password" : "Continue with email";
+  const heading = mode === "register" ? "Create your account" : mode === "forgot" ? "Reset your password" : mode === "reset" ? "Choose a new password" : mode === "password" ? "Enter your password" : "Welcome to FigoAI";
+  const submitLabel = mode === "register" ? "Create account" : mode === "forgot" ? "Send reset instructions" : mode === "reset" ? "Save new password" : mode === "password" ? "Continue" : "Continue";
 
   return (
     <div className="login-container dark">
       <div className="login-card login-card--simple" role="dialog" aria-labelledby="login-heading" aria-modal="true">
         {onCancel && <button onClick={onCancel} className="login-card__close" type="button" aria-label="Close"><MaterialSymbol>close</MaterialSymbol></button>}
-        <div className="login-card__brand"><span className="login-card__brand-mark"><Icons.Logo size={22}/></span><span>FigoAI</span></div>
+        <div className="login-card__brand"><span className="login-card__brand-mark"><img src="/logo-mark.png" alt="FigoAI logo" /></span><span>FigoAI</span></div>
         <h1 id="login-heading" className="login-card__simple-heading">{heading}</h1>
         <p className="login-card__simple-subtitle">
-          {mode === "register" ? "Create an account to keep your conversations and preferences synced." : mode === "forgot" ? "Enter your account email and we’ll send reset instructions when an account matches." : mode === "reset" ? "Use a strong password you haven’t used on another site." : "Get thoughtful help with learning, coding, research and everyday questions."}
+          {mode === "register" ? "Create an account to keep your conversations and preferences synced." : mode === "forgot" ? "Enter your account email and we’ll send reset instructions when an account matches." : mode === "reset" ? "Use a strong password you haven’t used on another site." : mode === "password" ? "Continue securely with your FigoAI account password." : "Get thoughtful help with learning, coding, research and everyday questions."}
         </p>
 
         {(mode === "signin" || mode === "register") && (
@@ -116,13 +123,16 @@ export default function Login({ onLogin, onGuest, oauthError, onCancel, resetTok
               <span className="login-field__control"><MaterialSymbol>person</MaterialSymbol><input type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" minLength={3} maxLength={32} placeholder="Choose a username" required /></span>
             </label>
           )}
-          {mode !== "reset" && (
+          {(mode === "signin" || mode === "register" || mode === "forgot") && (
             <label className="login-field">
               <span>Email address</span>
               <span className="login-field__control"><MaterialSymbol>mail</MaterialSymbol><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="name@example.com" required /></span>
             </label>
           )}
-          {mode !== "forgot" && (
+          {mode === "password" && (
+            <div className="login-card__account-email"><MaterialSymbol>mail</MaterialSymbol><span>{email}</span><button type="button" onClick={() => changeMode("signin")}>Change</button></div>
+          )}
+          {(mode === "password" || mode === "register" || mode === "reset") && (
             <label className="login-field">
               <span>{mode === "reset" ? "New password" : "Password"}</span>
               <span className="login-field__control"><MaterialSymbol>lock</MaterialSymbol><input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "reset" || mode === "register" ? "new-password" : "current-password"} minLength={8} placeholder="At least 8 characters" required /><button className="login-password-toggle" type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide password" : "Show password"}><MaterialSymbol>{showPassword ? "visibility_off" : "visibility"}</MaterialSymbol></button></span>
@@ -136,14 +146,14 @@ export default function Login({ onLogin, onGuest, oauthError, onCancel, resetTok
           )}
           {error && <div className="login-card__error" role="alert">{error}</div>}
           {notice && <div className="login-card__notice" role="status">{notice}</div>}
-          {mode === "signin" && <button type="button" className="login-card__text-action login-card__forgot" onClick={() => changeMode("forgot")}>Forgot password?</button>}
+          {mode === "password" && <button type="button" className="login-card__text-action login-card__forgot" onClick={() => changeMode("forgot")}>Forgot password?</button>}
           <button type="submit" className="login-card__submit" disabled={loading}>{loading ? "Please wait…" : submitLabel}<MaterialSymbol>arrow_forward</MaterialSymbol></button>
         </form>
 
-        {(mode === "signin" || mode === "register") && (
+        {(mode === "signin" || mode === "password" || mode === "register") && (
           <p className="login-card__switch-mode">
-            {mode === "signin" ? "New to FigoAI?" : "Already have an account?"}{" "}
-            <button type="button" onClick={() => changeMode(mode === "signin" ? "register" : "signin")}>{mode === "signin" ? "Create account" : "Sign in"}</button>
+            {mode === "register" ? "Already have an account?" : "New to FigoAI?"}{" "}
+            <button type="button" onClick={() => changeMode(mode === "register" ? "signin" : "register")}>{mode === "register" ? "Sign in" : "Create account"}</button>
           </p>
         )}
         {(mode === "forgot" || mode === "reset") && (
