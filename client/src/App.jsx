@@ -592,8 +592,8 @@ function getStorageBreakdown() {
   return { chats, images, other, total: chats + images + other };
 }
 
-function SettingsPanel({ settings, onUpdate, onClose, user, onUpdateUser, onClearHistory, chats, setChats, onOpenLibrary, onLogout }) {
-  const [category, setCategory] = useState('general');
+export function SettingsPanel({ settings, onUpdate, onClose, user, onUpdateUser, onClearHistory, chats, setChats, onOpenLibrary, onLogout, embedded = false, initialCategory = 'general', hideGeneralCategory = false }) {
+  const [category, setCategory] = useState(initialCategory);
   const [navSearch, setNavSearch] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [passwordExpanded, setPasswordExpanded] = useState(false);
@@ -880,14 +880,17 @@ function SettingsPanel({ settings, onUpdate, onClose, user, onUpdateUser, onClea
     showToast('success', 'Age verified');
   };
 
-  const visibleCategories = SETTINGS_CATEGORIES.filter(c => c.label.toLowerCase().includes(navSearch.toLowerCase()));
+  const availableCategories = hideGeneralCategory
+    ? [...SETTINGS_CATEGORIES.filter(c => c.id === 'account'), ...SETTINGS_CATEGORIES.filter(c => c.id !== 'account' && c.id !== 'general')]
+    : SETTINGS_CATEGORIES;
+  const visibleCategories = availableCategories.filter(c => c.label.toLowerCase().includes(navSearch.toLowerCase()));
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="settings-panel" onClick={e => e.stopPropagation()}>
+    <div className={embedded ? "settings-panel-embedded-shell" : "modal-overlay"} onClick={embedded ? undefined : onClose}>
+      <div className={`settings-panel${embedded ? " settings-panel--embedded" : ""}`} onClick={e => e.stopPropagation()}>
         <div className="settings-panel__header">
           <h2>Settings</h2>
-          <button onClick={onClose} className="settings-close"><Icons.X /></button>
+          {!embedded && <button onClick={onClose} className="settings-close"><Icons.X /></button>}
         </div>
         <div className="settings-panel__layout">
           <nav className="settings-nav">
@@ -2381,6 +2384,24 @@ function isAdminChatUser(user) {
   return Boolean(user?.isAdmin || user?.isSuperAdmin || user?.role === "admin" || user?.role === "super_admin");
 }
 
+export function getInitialSettings() {
+  const saved = localStorage.getItem('figoai_settings');
+  const parsed = saved ? JSON.parse(saved) : {
+    model: 'openai/gpt-oss-120b', temperature: 0.7,
+    notifyResponses: { push: false }, notifySecurity: { email: false },
+    contrast: 'standard', accentColor: DEFAULT_ACCENT, language: 'auto', smartMode: false, dictationEnabled: true,
+    tone: 'default', traits: { warmth: 'default', enthusiasm: 'default', formatting: 'default', emoji: 'default' },
+    customInstructions: '', nickname: '', occupation: '', aboutMore: '', memoryEnabled: true, defaultWebSearch: true,
+    voiceEnabled: false, voiceURI: '', voiceRate: 1,
+  };
+  if (!MODEL_OPTIONS.some(option => option.value === parsed.model)) parsed.model = SMART_MODEL;
+  if (saved && !localStorage.getItem('figoai_websearch_default_migrated')) {
+    parsed.defaultWebSearch = true;
+    localStorage.setItem('figoai_websearch_default_migrated', '1');
+  }
+  return parsed;
+}
+
 export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccount, onSwitchAccount }) {
   const chatsKey = `figoai_chats_${user.id}`;
   const adminChatUser = isAdminChatUser(user);
@@ -2410,32 +2431,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   const [attachments, setAttachments] = useState([]);
   const [dismissedSuggestions, setDismissedSuggestions] = useState([]);
   const [editingAttachment, setEditingAttachment] = useState(null);
-  const [settings, setSettings] = useState(() => {
-    const saved = localStorage.getItem('figoai_settings');
-    const parsed = saved ? JSON.parse(saved) : {
-      model: 'openai/gpt-oss-120b', temperature: 0.7,
-      notifyResponses: { push: false }, notifySecurity: { email: false },
-      contrast: 'standard', accentColor: DEFAULT_ACCENT, language: 'auto', smartMode: false, dictationEnabled: true,
-      tone: 'default', traits: { warmth: 'default', enthusiasm: 'default', formatting: 'default', emoji: 'default' },
-      customInstructions: '', nickname: '', occupation: '', aboutMore: '', memoryEnabled: true, defaultWebSearch: true,
-      voiceEnabled: false, voiceURI: '', voiceRate: 1,
-    };
-    if (!MODEL_OPTIONS.some(option => option.value === parsed.model)) {
-      parsed.model = SMART_MODEL;
-    }
-    // Migrate saved model IDs from the previous provider to a supported Groq model.
-    if (!MODEL_OPTIONS.some(option => option.value === parsed.model)) {
-      parsed.model = SMART_MODEL;
-    }
-    // One-time migration: web search used to default to off. Force it on for
-    // installs that already had settings saved under the old default, once —
-    // after that, whatever the user picks in Settings sticks.
-    if (saved && !localStorage.getItem('figoai_websearch_default_migrated')) {
-      parsed.defaultWebSearch = true;
-      localStorage.setItem('figoai_websearch_default_migrated', '1');
-    }
-    return parsed;
-  });
+  const [settings, setSettings] = useState(getInitialSettings);
   const effectiveTheme = 'dark';
   const [chats, setChats] = useState(() => {
     if (user.isGuest) return [];

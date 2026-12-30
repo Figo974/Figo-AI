@@ -182,8 +182,21 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
   }
 
   app.get("/api/admin/portal/me", authenticate, requireAdmin, async (req, res) => {
-    const [rows] = await pool.query("SELECT id, username, email, display_name, avatar_url, created_at FROM users WHERE id = ?", [req.user.id]);
-    return res.json({ success: true, user: { ...rows[0], role: req.adminRoles.role, isAdmin: req.adminRoles.isAdmin, isSuperAdmin: req.adminRoles.isSuperAdmin } });
+    const [rows] = await pool.query("SELECT id, username, email, display_name, avatar_url, created_at, password_hash, advanced_security_enrolled FROM users WHERE id = ?", [req.user.id]);
+    const row = rows[0];
+    return res.json({ success: true, user: {
+      id: row.id,
+      username: row.username,
+      email: row.email,
+      display_name: row.display_name,
+      avatar_url: row.avatar_url,
+      created_at: row.created_at,
+      hasPassword: Boolean(row.password_hash),
+      advancedSecurityEnrolled: Boolean(row.advanced_security_enrolled),
+      role: req.adminRoles.role,
+      isAdmin: req.adminRoles.isAdmin,
+      isSuperAdmin: req.adminRoles.isSuperAdmin,
+    } });
   });
 
   app.get("/api/admin/portal/overview", authenticate, requireAdmin, async (req, res) => {

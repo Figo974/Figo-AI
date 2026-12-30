@@ -400,6 +400,23 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.admin-app-shell .settings-panel-embedded-shell {
+  width: 100%;
+  min-width: 0;
+}
+.admin-app-shell .settings-panel--embedded {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: min(76dvh, 760px);
+  min-height: min(580px, 76dvh);
+  max-height: calc(100dvh - 32px);
+  margin: 0;
+}
+.admin-app-shell .settings-panel--embedded .settings-panel__layout,
+.admin-app-shell .settings-panel--embedded .settings-panel__body {
+  min-width: 0;
+}
 
 @media (max-width: 1199px) {
   .admin-app-shell .admin-main-content {
@@ -412,6 +429,57 @@
   .admin-app-shell .admin-page-content {
     padding-inline: clamp(12px, 3vw, 20px);
   }
+  .admin-app-shell .settings-panel--embedded {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-panel__layout {
+    flex-direction: column;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-nav {
+    width: 100%;
+    max-height: 150px;
+    overflow: hidden;
+    border-right: 0;
+    border-bottom: 1px solid rgba(255,255,255,.06);
+  }
+  .admin-app-shell .settings-panel--embedded .settings-nav__items {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-nav__items::-webkit-scrollbar {
+    display: none;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-nav__items {
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-nav__item {
+    flex-shrink: 0;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-panel__body {
+    box-sizing: border-box;
+    flex: none;
+    width: 100%;
+    overflow: visible;
+    padding: 20px;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-row,
+  .admin-app-shell .settings-panel--embedded .settings-row--notif,
+  .admin-app-shell .settings-panel--embedded .settings-field,
+  .admin-app-shell .settings-panel--embedded .settings-textarea,
+  .admin-app-shell .settings-panel--embedded .memory-summary,
+  .admin-app-shell .settings-panel--embedded .voice-picker {
+    max-width: 100%;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-section,
+  .admin-app-shell .settings-panel--embedded .settings-field,
+  .admin-app-shell .settings-panel--embedded .settings-textarea {
+    min-width: 0;
+  }
   .admin-app-shell .admin-overview-lower,
   .admin-app-shell .admin-settings-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -423,6 +491,47 @@
 }
 
 @media (max-width: 600px) {
+  .admin-app-shell .settings-panel--embedded {
+    border-radius: 14px;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-panel__header {
+    padding: 14px 16px;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-nav {
+    padding: 8px;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-panel__body {
+    padding: 16px 12px;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-row,
+  .admin-app-shell .settings-panel--embedded .settings-row--compact {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-row--compact {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-row--compact h3 {
+    margin: 0;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-dropdown,
+  .admin-app-shell .settings-panel--embedded .settings-dropdown__trigger {
+    width: 100%;
+    max-width: 100%;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-dropdown__trigger {
+    justify-content: space-between;
+  }
+  .admin-app-shell .settings-panel--embedded .settings-dropdown__menu {
+    max-width: calc(100vw - 56px);
+  }
+  .admin-app-shell .settings-panel--embedded .settings-row > :first-child,
+  .admin-app-shell .settings-panel--embedded .settings-link-row > :first-child {
+    min-width: 0;
+  }
   .admin-app-shell .admin-page-content {
     padding: 14px 12px max(32px, env(safe-area-inset-bottom));
   }

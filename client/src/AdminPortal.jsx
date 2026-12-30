@@ -7,7 +7,9 @@ import {
   createTheme, ThemeProvider, useMediaQuery,
 } from "@mui/material";
 import { DataGrid } from "@mui/x-data-grid";
-import { getToken, setToken, updateAvatar } from "./api.js";
+import { clearServerChats, getToken, listChats, setToken, syncChats, updateAvatar } from "./api.js";
+import LibraryView from "./LibraryView.jsx";
+import { getInitialSettings, SettingsPanel } from "./App.jsx";
 import "./AdminPortal.css";
 
 const DRAWER_WIDTH = 252;
@@ -46,6 +48,7 @@ const NAV = [
   { id: "users", label: "Users", icon: "group", group: "Workspace" },
   { id: "reports", label: "Content & reports", icon: "flag", group: "Workspace" },
   { id: "support", label: "Support inbox", icon: "support_agent", group: "Workspace" },
+  { id: "library", label: "Library", icon: "folder_open", group: "Workspace" },
   { id: "profile", label: "Profile settings", icon: "account_circle", group: "Workspace" },
   { id: "admins", label: "Admin selection", icon: "admin_panel_settings", group: "Super admin", superOnly: true },
   { id: "social", label: "Social connections", icon: "share", group: "Super admin", superOnly: true },
@@ -286,7 +289,11 @@ function AdminPortal() {
   const [tickets, setTickets] = useState([]);
   const [unreadSupportCount, setUnreadSupportCount] = useState(0);
   const [audit, setAudit] = useState([]);
-  const [settings, setSettings] = useState(null);
+  const [userSettings, setUserSettings] = useState(getInitialSettings);
+  const [systemSettings, setSystemSettings] = useState(null);
+  const [adminChats, setAdminChats] = useState([]);
+  const adminChatsRef = useRef([]);
+  const [libraryTab, setLibraryTab] = useState("all");
   const [socialAccounts, setSocialAccounts] = useState([]);
   const [socialPosts, setSocialPosts] = useState([]);
   const [pageLoading, setPageLoading] = useState(false);
@@ -368,7 +375,7 @@ function AdminPortal() {
       } else if (page === "audit" && isSuperAdmin) {
         const data = await adminRequest("/api/admin/portal/audit"); setAudit(data.logs || []);
       } else if (page === "system-settings" && isSuperAdmin) {
-        const data = await adminRequest("/api/admin/portal/settings"); setSettings(data.settings);
+        const data = await adminRequest("/api/admin/portal/settings"); setSystemSettings(data.settings);
       } else if (page === "social" && isSuperAdmin) {
         const [a, p] = await Promise.all([adminRequest("/api/admin/social/accounts"), adminRequest("/api/admin/social/posts")]);
         setSocialAccounts(a.accounts || []); setSocialPosts(p.posts || []);
@@ -381,6 +388,40 @@ function AdminPortal() {
   }, [tab, user, isSuperAdmin, notify]);
 
   useEffect(() => { if (user) refreshPage(tab); }, [user, tab, refreshPage]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    let cancelled = false;
+    listChats()
+      .then((chats) => {
+        if (!cancelled) {
+          adminChatsRef.current = chats || [];
+          setAdminChats(adminChatsRef.current);
+        }
+      })
+      .catch((error) => { if (!cancelled) notify(error.message || "Could not load your chats.", "error"); });
+    return () => { cancelled = true; };
+  }, [user?.id, notify]);
+
+  useEffect(() => {
+    localStorage.setItem("figoai_settings", JSON.stringify(userSettings));
+  }, [userSettings]);
+
+  const updateAdminChats = useCallback((update) => {
+    const next = typeof update === "function" ? update(adminChatsRef.current) : update;
+    adminChatsRef.current = next;
+    setAdminChats(next);
+    syncChats(next).catch((error) => notify(error.message || "Could not save your chats.", "error"));
+  }, [notify]);
+
+  const clearAdminChats = useCallback(() => {
+    clearServerChats()
+      .then(() => {
+        adminChatsRef.current = [];
+        setAdminChats([]);
+      })
+      .catch((error) => notify(error.message || "Could not clear your chats.", "error"));
+  }, [notify]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -431,6 +472,21 @@ function AdminPortal() {
   };
 
   const handleLogout = () => { setToken(null); setUser(null); setAuthError(""); };
+
+  const updateAdminSettingsUser = (updatedUser) => {
+    setUser((current) => current && ({
+      ...current,
+      ...(updatedUser.displayName !== undefined ? { display_name: updatedUser.displayName } : {}),
+      ...(updatedUser.username !== undefined ? { username: updatedUser.username } : {}),
+      ...(updatedUser.email !== undefined ? { email: updatedUser.email } : {}),
+      ...(updatedUser.avatarUrl !== undefined ? { avatar_url: updatedUser.avatarUrl } : {}),
+      ...(updatedUser.hasPassword !== undefined ? { hasPassword: updatedUser.hasPassword } : {}),
+      ...(updatedUser.advancedSecurityEnrolled !== undefined ? { advancedSecurityEnrolled: updatedUser.advancedSecurityEnrolled } : {}),
+      ...(updatedUser.ageVerified !== undefined ? { ageVerified: updatedUser.ageVerified } : {}),
+    }));
+    if (updatedUser.displayName !== undefined) setProfileName(updatedUser.displayName);
+    if (updatedUser.avatarUrl !== undefined) setProfileAvatar(updatedUser.avatarUrl || "");
+  };
 
   const saveProfile = async () => {
     const displayName = profileName.trim();
@@ -607,6 +663,31 @@ function AdminPortal() {
     { field: "postActions", headerName: "Actions", width: 190, sortable: false, renderCell: (p) => <Stack direction="row" spacing={0.4}>{["draft", "failed"].includes(p.row.status) && <Button size="small" onClick={() => publishPost(p.row)}>Publish</Button>}{["draft", "scheduled", "failed"].includes(p.row.status) && <Button size="small" color="error" onClick={() => deletePost(p.row)}>Delete</Button>}</Stack> },
   ];
 
+  const settingsUser = user && {
+    ...user,
+    displayName: user.display_name || user.username,
+    avatarUrl: user.avatar_url || "",
+    hasPassword: !!user.hasPassword,
+    advancedSecurityEnrolled: !!user.advancedSecurityEnrolled,
+    isGuest: false,
+    ageVerified: !!user.ageVerified,
+  };
+  const userSettingsPanel = (initialCategory = "general") => <SettingsPanel
+    settings={userSettings}
+    onUpdate={setUserSettings}
+    onClose={() => selectTab("overview")}
+    user={settingsUser}
+    onUpdateUser={updateAdminSettingsUser}
+    onClearHistory={clearAdminChats}
+    chats={adminChats}
+    setChats={updateAdminChats}
+    onOpenLibrary={(section) => { setLibraryTab(section); selectTab("library"); }}
+    onLogout={handleLogout}
+    embedded
+    initialCategory={initialCategory}
+    hideGeneralCategory={initialCategory === 'account'}
+  />;
+
   const showInstallButton = isMobileOrTablet && !isInstalled;
   const content = (() => {
     if (tab === "overview") return <>
@@ -650,6 +731,8 @@ function AdminPortal() {
 
     if (tab === "support") return <><SectionHeading title="Support inbox" subtitle="Review customer support requests and keep cases moving." /><DataTable rows={tickets} columns={ticketColumns} loading={pageLoading} empty="Your support inbox is clear" /></>;
 
+    if (tab === "library") return <><SectionHeading title="Library" subtitle="Review files and images saved to your FigoAI account." /><Card><CardContent><LibraryView user={settingsUser} chats={adminChats} initialTab={libraryTab} /></CardContent></Card></>;
+
     if (tab === "profile") return <>
       <SectionHeading title="Profile settings" subtitle="Manage your administrator profile and photo." />
       <Card sx={{ maxWidth: 760 }}><CardContent sx={{ p: { xs: 2, sm: 3 }}}>
@@ -660,7 +743,7 @@ function AdminPortal() {
             <Typography color="text.secondary" fontSize={13}>{user.email}</Typography>
             <Box mt={1}><RoleChip role={user.role} /></Box>
           </Box>
-          <Stack direction="row" spacing={1} flexWrap="wrap">
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ width: { xs: "100%", sm: "auto" } }}>
             <input ref={profileAvatarInput} type="file" accept="image/*" hidden onChange={async (event) => {
               const file = event.target.files?.[0];
               if (!file) return;
@@ -668,8 +751,8 @@ function AdminPortal() {
               catch (error) { notify(error.message || "Could not load photo.", "error"); }
               event.target.value = "";
             }} />
-            <Button variant="outlined" startIcon={<MaterialIcon name="photo_camera" />} onClick={() => profileAvatarInput.current?.click()}>Change photo</Button>
-            {profileAvatar && <Button variant="outlined" color="error" onClick={() => setProfileAvatar("")}>Remove</Button>}
+            <Button variant="outlined" startIcon={<MaterialIcon name="photo_camera" />} onClick={() => profileAvatarInput.current?.click()} sx={{ width: { xs: "100%", sm: "auto" } }}>Change photo</Button>
+            {profileAvatar && <Button variant="outlined" color="error" onClick={() => setProfileAvatar("")} sx={{ width: { xs: "100%", sm: "auto" } }}>Remove</Button>}
           </Stack>
         </Stack>
         <Divider sx={{ my: 2.7 }} />
@@ -678,10 +761,11 @@ function AdminPortal() {
           <TextField label="Email address" value={user.email || ""} disabled />
           <TextField label="Account role" value={user.role === "super_admin" ? "Super Admin" : "Admin"} disabled />
           <TextField label="Member since" value={user.created_at ? new Date(user.created_at).toLocaleDateString() : "—"} disabled />
-          <Box display="flex" justifyContent="flex-end"><Button variant="contained" onClick={saveProfile} disabled={profileName.trim().length < 2 || profileName.trim().length > 120}>Save changes</Button></Box>
+          <Box display="flex" justifyContent="flex-end"><Button variant="contained" onClick={saveProfile} disabled={profileName.trim().length < 2 || profileName.trim().length > 120} sx={{ width: { xs: "100%", sm: "auto" } }}>Save changes</Button></Box>
         </Stack>
         <Alert severity="info" sx={{ mt: 2 }}>If you remove your photo, your profile will display the first letter of your name.</Alert>
       </CardContent></Card>
+      <Box sx={{ mt: 2.5 }}>{userSettingsPanel("account")}</Box>
     </>;
     if (tab === "social") return <><SectionHeading title="Social connections" subtitle="Connect Instagram and manage draft, scheduled and published posts." action={<Stack direction="row" spacing={1}><Button variant="outlined" startIcon={<MaterialIcon name="add_photo_alternate" />} onClick={() => setPostOpen(true)} disabled={!socialAccounts.length}>Create post</Button><Button variant="contained" startIcon={<MaterialIcon name="link" />} onClick={connectInstagram}>Connect Instagram</Button></Stack>} />
       {!overview?.integrations?.instagram && <Alert severity="info" sx={{ mb: 2 }}>Instagram OAuth is not configured yet. Add the Meta app credentials and token-encryption key to your server environment to enable the Connect button.</Alert>}
@@ -691,8 +775,8 @@ function AdminPortal() {
 
     if (tab === "audit") return <><SectionHeading title="Audit logs" subtitle="A record of privileged changes made in Figo Console." /><DataTable rows={audit.map((row) => ({ ...row, id: row.id, detailsText: JSON.stringify(row.details || {}) }))} columns={[{ field: "action", headerName: "Action", flex: 1.2, minWidth: 190 }, { field: "actor_email", headerName: "Performed by", flex: 1.2, minWidth: 200 }, { field: "target_type", headerName: "Target", width: 130 }, { field: "target_id", headerName: "Target ID", width: 120 }, { field: "created_at", headerName: "Date", width: 180, valueFormatter: (v) => v ? new Date(v).toLocaleString() : "—" }]} loading={pageLoading} empty="No audit events yet" /></>;
 
-    if (tab === "settings") return <><SectionHeading title="Settings" subtitle="Manage your administrator workspace preferences." /><Card sx={{ maxWidth: 780 }}><CardContent><Stack spacing={2}><Box><Typography fontWeight={700}>Appearance</Typography><Typography color="text.secondary" fontSize={13}>Figo AI admin currently uses its consistent dark workspace theme.</Typography></Box><Divider /><Box><Typography fontWeight={700}>Language and time</Typography><Typography color="text.secondary" fontSize={13}>Dates and greetings follow your device language and local timezone automatically.</Typography></Box><Divider /><Box><Typography fontWeight={700}>Account and security</Typography><Typography color="text.secondary" fontSize={13}>Manage your name and profile photo in Profile settings. Sign-in security and active sessions are protected by your account security settings.</Typography></Box><Stack direction={{ xs: "column", sm: "row" }} spacing={1} flexWrap="wrap"><Button variant="outlined" onClick={() => { window.location.href = "/?openSettings=1"; }} sx={{ alignSelf: "flex-start" }}>Open full Figo AI settings</Button><Button variant="outlined" onClick={() => selectTab("profile")} sx={{ alignSelf: "flex-start" }}>Open profile settings</Button></Stack></Stack></CardContent></Card></>;
-    if (tab === "system-settings") return <><SectionHeading title="System settings" subtitle="Read-only environment status. Secrets are never returned to the browser." /><Box className="admin-settings-grid">{settings && Object.entries(settings).map(([key, value]) => <Card key={key}><CardContent><Typography color="text.secondary" fontSize={12}>{key.replace(/([A-Z])/g, " $1").replace(/^./, (x) => x.toUpperCase())}</Typography><Typography fontWeight={650} sx={{ mt: 0.8, wordBreak: "break-word" }}>{typeof value === "boolean" ? (value ? "Configured" : "Not configured") : Array.isArray(value) ? value.join(", ") : String(value)}</Typography></CardContent></Card>)}</Box></>;
+    if (tab === "settings") return <>{userSettingsPanel()}</>;
+    if (tab === "system-settings") return <><SectionHeading title="System settings" subtitle="Read-only environment status. Secrets are never returned to the browser." /><Box className="admin-settings-grid">{systemSettings && Object.entries(systemSettings).map(([key, value]) => <Card key={key}><CardContent><Typography color="text.secondary" fontSize={12}>{key.replace(/([A-Z])/g, " $1").replace(/^./, (x) => x.toUpperCase())}</Typography><Typography fontWeight={650} sx={{ mt: 0.8, wordBreak: "break-word" }}>{typeof value === "boolean" ? (value ? "Configured" : "Not configured") : Array.isArray(value) ? value.join(", ") : String(value)}</Typography></CardContent></Card>)}</Box></>;
 
     if (tab === "security") return <><SectionHeading title="Security controls" subtitle="Role boundaries and integration security status." /><Card sx={{ maxWidth: 780 }}><CardContent><Stack spacing={2}><Alert severity="success">Backend role verification is active. Every privileged API checks the current database account and configured super-admin email.</Alert><Stack direction="row" alignItems="center" justifyContent="space-between"><Box><Typography fontWeight={650}>Single super-admin identity</Typography><Typography color="text.secondary" fontSize={12}>Configured via SUPER_ADMIN_EMAIL on the server.</Typography></Box><Chip color="success" label="Enforced" /></Stack><Divider /><Stack direction="row" alignItems="center" justifyContent="space-between"><Box><Typography fontWeight={650}>Social token storage</Typography><Typography color="text.secondary" fontSize={12}>Instagram access tokens are encrypted before database storage.</Typography></Box><Chip color="success" label="Encrypted" /></Stack><Divider /><Stack direction="row" alignItems="center" justifyContent="space-between"><Box><Typography fontWeight={650}>Admin audit trail</Typography><Typography color="text.secondary" fontSize={12}>Role, suspension, and social-publishing actions are recorded.</Typography></Box><Chip color="success" label="Enabled" /></Stack></Stack></CardContent></Card></>;
     return null;
