@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Router from "./Router.jsx";
 import AdminPortal from "./AdminPortal.jsx";
@@ -6,10 +6,23 @@ import "./index.css";
 
 const isAdminPortal = window.location.pathname.startsWith("/admin");
 
-createRoot(document.getElementById("root")).render(
-  <StrictMode>
+function FigoLaunch() {
+  const [showSplash, setShowSplash] = useState(true);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setShowSplash(false), 2000);
+    return () => window.clearTimeout(timeout);
+  }, []);
+  return <>
     {isAdminPortal ? <AdminPortal /> : <Router />}
-  </StrictMode>
+    {showSplash && <div className="figo-launch-splash" role="status" aria-label="Figo AI is starting">
+      <img src="/logo-mark.png" alt="Figo AI" />
+      <span>Figo AI</span>
+    </div>}
+  </>;
+}
+
+createRoot(document.getElementById("root")).render(
+  <StrictMode><FigoLaunch /></StrictMode>
 );
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

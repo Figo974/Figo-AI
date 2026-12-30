@@ -47,10 +47,11 @@ const NAV = [
   { id: "reports", label: "Content & reports", icon: "flag", group: "Workspace" },
   { id: "support", label: "Support inbox", icon: "support_agent", group: "Workspace" },
   { id: "profile", label: "Profile settings", icon: "account_circle", group: "Workspace" },
-  { id: "admins", label: "Manage admins", icon: "admin_panel_settings", group: "Super admin", superOnly: true },
+  { id: "admins", label: "Admin selection", icon: "admin_panel_settings", group: "Super admin", superOnly: true },
   { id: "social", label: "Social connections", icon: "share", group: "Super admin", superOnly: true },
   { id: "audit", label: "Audit logs", icon: "history", group: "Super admin", superOnly: true },
-  { id: "settings", label: "System settings", icon: "settings", group: "Super admin", superOnly: true },
+  { id: "settings", label: "Settings", icon: "settings", group: "Workspace" },
+  { id: "system-settings", label: "System settings", icon: "tune", group: "Super admin", superOnly: true },
   { id: "security", label: "Security controls", icon: "verified_user", group: "Super admin", superOnly: true },
 ];
 
@@ -80,8 +81,8 @@ async function adminRequest(path, options = {}) {
 
 function getGreeting() {
   const hour = new Date().getHours();
-  if (hour >= 5 && hour < 12) return "Good morning ☀️";
-  if (hour >= 12 && hour < 17) return "Good afternoon 🌤️";
+  if (hour < 12) return "Good morning ☀️";
+  if (hour < 18) return "Good afternoon 🌤️";
   return "Good evening 🌙";
 }
 
@@ -366,7 +367,7 @@ function AdminPortal() {
         setUnreadSupportCount(Number(data.unreadCount ?? (data.tickets || []).filter((ticket) => ticket.isUnread).length) || 0);
       } else if (page === "audit" && isSuperAdmin) {
         const data = await adminRequest("/api/admin/portal/audit"); setAudit(data.logs || []);
-      } else if (page === "settings" && isSuperAdmin) {
+      } else if (page === "system-settings" && isSuperAdmin) {
         const data = await adminRequest("/api/admin/portal/settings"); setSettings(data.settings);
       } else if (page === "social" && isSuperAdmin) {
         const [a, p] = await Promise.all([adminRequest("/api/admin/social/accounts"), adminRequest("/api/admin/social/posts")]);
@@ -534,6 +535,12 @@ function AdminPortal() {
     catch (error) { notify(error.message, "error"); }
   };
 
+  const deleteSupportTicket = async (row) => {
+    if (!window.confirm(`Delete support request #${row.id}?`)) return;
+    try { await adminRequest(`/api/admin/portal/support/${row.id}`, { method: "DELETE" }); notify("Support request deleted."); refreshPage("support"); refreshUnreadSupportCount(); }
+    catch (error) { notify(error.message || "Could not delete support request.", "error"); }
+  };
+
   const markTicketRead = async (row) => {
     if (!row.isUnread) return;
     try {
@@ -589,6 +596,7 @@ function AdminPortal() {
     { field: "status", headerName: "Status", width: 160, renderCell: (p) => <TextField select size="small" value={p.value} onChange={(e) => changeTicketStatus(p.row, e.target.value)} sx={{ minWidth: 140 }}>{["open", "in_progress", "resolved", "closed"].map((s) => <MenuItem key={s} value={s}>{s.replace("_", " ")}</MenuItem>)}</TextField> },
     { field: "readState", headerName: "Read", width: 125, sortable: false, renderCell: (p) => p.row.isUnread ? <Button size="small" color="error" onClick={() => markTicketRead(p.row)}>Mark read</Button> : <Chip size="small" variant="outlined" label="Read" color="success" /> },
     { field: "created_at", headerName: "Received", width: 160, valueFormatter: (v) => v ? new Date(v).toLocaleDateString() : "—" },
+    { field: "actions", headerName: "Actions", width: 110, sortable: false, renderCell: (p) => <Button size="small" color="error" onClick={() => deleteSupportTicket(p.row)}>Delete</Button> },
   ];
 
   const postColumns = [
@@ -683,7 +691,8 @@ function AdminPortal() {
 
     if (tab === "audit") return <><SectionHeading title="Audit logs" subtitle="A record of privileged changes made in Figo Console." /><DataTable rows={audit.map((row) => ({ ...row, id: row.id, detailsText: JSON.stringify(row.details || {}) }))} columns={[{ field: "action", headerName: "Action", flex: 1.2, minWidth: 190 }, { field: "actor_email", headerName: "Performed by", flex: 1.2, minWidth: 200 }, { field: "target_type", headerName: "Target", width: 130 }, { field: "target_id", headerName: "Target ID", width: 120 }, { field: "created_at", headerName: "Date", width: 180, valueFormatter: (v) => v ? new Date(v).toLocaleString() : "—" }]} loading={pageLoading} empty="No audit events yet" /></>;
 
-    if (tab === "settings") return <><SectionHeading title="System settings" subtitle="Read-only environment status. Secrets are never returned to the browser." /><Box className="admin-settings-grid">{settings && Object.entries(settings).map(([key, value]) => <Card key={key}><CardContent><Typography color="text.secondary" fontSize={12}>{key.replace(/([A-Z])/g, " $1").replace(/^./, (x) => x.toUpperCase())}</Typography><Typography fontWeight={650} sx={{ mt: 0.8, wordBreak: "break-word" }}>{typeof value === "boolean" ? (value ? "Configured" : "Not configured") : Array.isArray(value) ? value.join(", ") : String(value)}</Typography></CardContent></Card>)}</Box></>;
+    if (tab === "settings") return <><SectionHeading title="Settings" subtitle="Manage your administrator workspace preferences." /><Card sx={{ maxWidth: 780 }}><CardContent><Stack spacing={2}><Box><Typography fontWeight={700}>Appearance</Typography><Typography color="text.secondary" fontSize={13}>Figo AI admin currently uses its consistent dark workspace theme.</Typography></Box><Divider /><Box><Typography fontWeight={700}>Language and time</Typography><Typography color="text.secondary" fontSize={13}>Dates and greetings follow your device language and local timezone automatically.</Typography></Box><Divider /><Box><Typography fontWeight={700}>Account and security</Typography><Typography color="text.secondary" fontSize={13}>Manage your name and profile photo in Profile settings. Sign-in security and active sessions are protected by your account security settings.</Typography></Box><Stack direction={{ xs: "column", sm: "row" }} spacing={1} flexWrap="wrap"><Button variant="outlined" onClick={() => { window.location.href = "/?openSettings=1"; }} sx={{ alignSelf: "flex-start" }}>Open full Figo AI settings</Button><Button variant="outlined" onClick={() => selectTab("profile")} sx={{ alignSelf: "flex-start" }}>Open profile settings</Button></Stack></Stack></CardContent></Card></>;
+    if (tab === "system-settings") return <><SectionHeading title="System settings" subtitle="Read-only environment status. Secrets are never returned to the browser." /><Box className="admin-settings-grid">{settings && Object.entries(settings).map(([key, value]) => <Card key={key}><CardContent><Typography color="text.secondary" fontSize={12}>{key.replace(/([A-Z])/g, " $1").replace(/^./, (x) => x.toUpperCase())}</Typography><Typography fontWeight={650} sx={{ mt: 0.8, wordBreak: "break-word" }}>{typeof value === "boolean" ? (value ? "Configured" : "Not configured") : Array.isArray(value) ? value.join(", ") : String(value)}</Typography></CardContent></Card>)}</Box></>;
 
     if (tab === "security") return <><SectionHeading title="Security controls" subtitle="Role boundaries and integration security status." /><Card sx={{ maxWidth: 780 }}><CardContent><Stack spacing={2}><Alert severity="success">Backend role verification is active. Every privileged API checks the current database account and configured super-admin email.</Alert><Stack direction="row" alignItems="center" justifyContent="space-between"><Box><Typography fontWeight={650}>Single super-admin identity</Typography><Typography color="text.secondary" fontSize={12}>Configured via SUPER_ADMIN_EMAIL on the server.</Typography></Box><Chip color="success" label="Enforced" /></Stack><Divider /><Stack direction="row" alignItems="center" justifyContent="space-between"><Box><Typography fontWeight={650}>Social token storage</Typography><Typography color="text.secondary" fontSize={12}>Instagram access tokens are encrypted before database storage.</Typography></Box><Chip color="success" label="Encrypted" /></Stack><Divider /><Stack direction="row" alignItems="center" justifyContent="space-between"><Box><Typography fontWeight={650}>Admin audit trail</Typography><Typography color="text.secondary" fontSize={12}>Role, suspension, and social-publishing actions are recorded.</Typography></Box><Chip color="success" label="Enabled" /></Stack></Stack></CardContent></Card></>;
     return null;

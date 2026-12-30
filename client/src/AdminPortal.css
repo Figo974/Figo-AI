@@ -474,3 +474,13 @@
     min-height: 300px;
   }
 }
+
+
+/* Responsive admin tables: preserve columns and allow horizontal scrolling on narrow screens. */
+.admin-app-shell .admin-table-card{width:100%;max-width:100%;min-width:0;overflow:hidden}
+.admin-app-shell .admin-table-card .MuiDataGrid-root{max-width:100%;min-width:0}
+.admin-app-shell .MuiDataGrid-virtualScroller{overflow:auto!important;overscroll-behavior:contain}
+.admin-app-shell .MuiDataGrid-main{min-width:0}
+.admin-app-shell .admin-page-content{min-width:0;overflow-x:hidden}
+@media(max-width:700px){.admin-app-shell .admin-table-card{height: min(68vh,590px)!important;min-height:390px!important}.admin-app-shell .MuiDataGrid-columnHeader,.admin-app-shell .MuiDataGrid-cell{padding-left:9px!important;padding-right:9px!important}.admin-app-shell .admin-page-content{padding-bottom:24px}.admin-app-shell .admin-welcome__greeting{font-size:clamp(20px,5vw,27px);line-height:1.25}}
+@media(max-width:420px){.admin-app-shell .MuiToolbar-root{gap:5px!important}.admin-app-shell .admin-table-card{min-height:360px!important}.admin-app-shell .MuiDataGrid-columnHeaderTitle{font-size:11px}}

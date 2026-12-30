@@ -2209,7 +2209,10 @@ function toHistoryPayload(msgs) {
 }
 
 function fallbackTitle(text) {
-  const words = text.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (/^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[.!?\s]*$/i.test(clean)) return /^(hi|hey)[.!?\s]*$/i.test(clean) ? 'Just Saying Hi' : 'Hello There';
+  const words = clean.split(' ').filter(Boolean);
+  if (!words.length) return 'New Conversation';
   const title = words.slice(0, 5).join(' ');
   return words.length > 5 ? `${title}...` : title;
 }
@@ -2355,7 +2358,7 @@ function SupportView({ user, onSignIn }) {
             {loadingTickets ? <p className="support-view__muted">Loading requests…</p> : tickets.length === 0 ? <p className="support-view__muted">You have not sent a support request yet.</p> : tickets.map((ticket) => (
               <article className="support-view__ticket" key={ticket.id}>
                 <div><strong>#{ticket.id} · {ticket.subject}</strong><p>{ticket.message}</p><small>{new Date(ticket.created_at).toLocaleString()}</small></div>
-                <span className={`support-view__status support-view__status--${ticket.status}`}>{ticket.status.replace("_", " ")}</span>
+                <div className="support-view__ticket-actions"><span className={`support-view__status support-view__status--${ticket.status}`}>{ticket.status.replace("_", " ")}</span><button type="button" onClick={async () => { if (!window.confirm("Delete this support request?")) return; try { const response = await fetch(`/api/support/my-tickets/${ticket.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${getToken()}` } }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not delete request."); setTickets((current) => current.filter((item) => item.id !== ticket.id)); } catch (error) { setError(error.message || "Could not delete request."); } }}>Delete</button></div>
               </article>
             ))}
           </div>
@@ -2369,8 +2372,8 @@ const MAX_RECENT_CHATS = 10;
 
 function getChatGreeting(date = new Date()) {
   const hour = date.getHours();
-  if (hour >= 5 && hour < 12) return "Good morning ☀️";
-  if (hour >= 12 && hour < 17) return "Good afternoon 🌤️";
+  if (hour < 12) return "Good morning ☀️";
+  if (hour < 18) return "Good afternoon 🌤️";
   return "Good evening 🌙";
 }
 
@@ -2390,6 +2393,15 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   const [sidebarOpen, setSidebarOpen] = useState(() => typeof window === 'undefined' || window.innerWidth > 768);
   const [showEmoji, setShowEmoji] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('openSettings') === '1') {
+      setShowSettings(true);
+      params.delete('openSettings');
+      const query = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+    }
+  }, []);
   const [showProfile, setShowProfile] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [researchMode, setResearchMode] = useState(null); // null | 'web' | 'deep'
@@ -2577,7 +2589,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   // message ("Hi", "quick question") rarely reveals the real topic; by turn
   // 2 it usually has. Same trick ChatGPT uses to name new chats, just timed later.
   useEffect(() => {
-    if (user.isGuest || !activeChat || messages.length !== 4) return;
+    if (user.isGuest || !activeChat || messages.length < 2 || messages[messages.length - 1]?.role !== 'assistant') return;
     const lastMsg = messages[messages.length - 1];
     if (lastMsg?.role !== 'assistant' || lastMsg.isError) return;
     const userTurns = messages.filter(m => m.role === 'user').map(m => m.content).join('\n');
@@ -3028,15 +3040,17 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
               <button type="button" onClick={()=>toggleResearchMode(researchMode)} title="Turn off"><Icons.X size={11}/></button>
             </span>
           )}
-          <input type="file" ref={fileInputRef} onChange={(e)=>{if(e.target.files.length>0)processFiles(Array.from(e.target.files));}} style={{display:'none'}} accept="image/*,.pdf,.doc,.docx,.txt,.csv" multiple/>
+          <input type="file" ref={fileInputRef} onChange={(e)=>{if(e.target.files.length>0)processFiles(Array.from(e.target.files));}} style={{display:'none'}} accept="image/*,.pdf,.doc,.docx,.txt,.csv,.zip" multiple/>
           <input ref={inputRef} type="text" value={input} onChange={(e)=>setInput(e.target.value)}
             placeholder={composerPlaceholder} disabled={composerDisabled} autoFocus
             onKeyDown={(e)=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();handleSubmit(e);}}}/>
-          {settings.dictationEnabled !== false && (
-            <button type="button" className={`input-btn voice-btn ${isListening?'listening':''}`} onClick={toggleVoice} disabled={composerDisabled} title="Dictate"><Icons.Mic/></button>
-          )}
-          <button type="button" className={`input-btn ${settings.smartMode?'active':''}`} onClick={()=>setSettings(s=>({...s, smartMode:!s.smartMode}))} title={settings.smartMode ? "Higher intelligence on — using the most capable model" : "Higher intelligence — switch to the most capable model"}><Icons.Brain/></button>
-          <button type="submit" className="send-btn" disabled={composerDisabled||!input.trim()}><Icons.Send/></button>
+          <div className="composer-actions">
+            {settings.dictationEnabled !== false && (
+              <button type="button" className={`input-btn voice-btn ${isListening?'listening':''}`} onClick={toggleVoice} disabled={composerDisabled} title="Dictate"><Icons.Mic/></button>
+            )}
+            <button type="button" className={`input-btn ${settings.smartMode?'active':''}`} onClick={()=>setSettings(s=>({...s, smartMode:!s.smartMode}))} title={settings.smartMode ? "Higher intelligence on — using the most capable model" : "Higher intelligence — switch to the most capable model"}><Icons.Brain/></button>
+            <button type="submit" className="send-btn" disabled={composerDisabled||!input.trim()}><Icons.Send/></button>
+          </div>
         </div>
       </form>
       {voiceError && <p className="voice-error">{voiceError}</p>}
@@ -3200,7 +3214,6 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
             <div className="chat-area">
               {messages.length===0 && !loading ? (
                 <div className="welcome">
-                  <div className="welcome__icon"><img src="/logo-mark.png" alt="" /></div>
                   <p className="welcome__greeting">{getChatGreeting()}</p>
                   <h1>{user.displayName || user.username}</h1>
                   <p className="welcome__subtitle">What would you like to explore today?</p>

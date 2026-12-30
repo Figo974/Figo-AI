@@ -244,19 +244,6 @@ const WORKSPACE_TOOLS = [
   {
     type: "function",
     function: {
-      name: "zip_folder",
-      description: "Create a ZIP archive of a folder in the user's sandboxed workspace. The archive appears as a download link in the Workspace panel for two hours. Do not include .env files, private keys, or credentials.",
-      parameters: {
-        type: "object",
-        properties: {
-          path: { type: "string", description: "Folder path relative to the workspace root. Use '/' for the complete project." },
-        },
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
       name: "run_command",
       description: "Run a shell command in the user's sandboxed workspace (a real but isolated Node.js environment: npm, node, and standard POSIX utilities are available) and return its output.",
       parameters: {
@@ -290,6 +277,40 @@ async function extractAttachmentText(att) {
   const name = (att.name || "").toLowerCase();
 
   try {
+    if (name.endsWith(".zip") || mimeType === "application/zip" || mimeType === "application/x-zip-compressed") {
+      if (buffer.length > 20 * 1024 * 1024) return "ZIP archive is larger than the 20 MB inspection limit.";
+      const { execFile } = require("child_process");
+      const { promisify } = require("util");
+      const execFileAsync = promisify(execFile);
+      const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "figoai-zip-read-"));
+      const archivePath = path.join(tempDir, "upload.zip");
+      try {
+        await fs.promises.writeFile(archivePath, buffer);
+        const listing = await execFileAsync("unzip", ["-Z1", archivePath], { maxBuffer: 2 * 1024 * 1024, timeout: 10000 });
+        const entries = String(listing.stdout || "").split(/\r?\n/).filter(Boolean)
+          .filter((entry) => !entry.endsWith("/") && !entry.startsWith("/") && !/^[a-z]:/i.test(entry) && !entry.split(/[\\/]/).includes(".."))
+          .filter((entry) => /\.(txt|md|json|js|jsx|ts|tsx|css|html|xml|yml|yaml|sql|php|py|java|c|cpp|h|sh|env\.example)$/i.test(entry))
+          .slice(0, 30);
+        const parts = [];
+        let total = 0;
+        for (const entry of entries) {
+          try {
+            const result = await execFileAsync("unzip", ["-p", archivePath, entry], { encoding: "buffer", maxBuffer: 1024 * 1024, timeout: 5000 });
+            const content = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout || "");
+            if (!content.length || content.includes(0)) continue;
+            total += content.length;
+            if (total > 4 * 1024 * 1024) break;
+            parts.push(`\n--- ${entry} ---\n${content.toString("utf8").slice(0, 30000)}`);
+          } catch { /* skip unreadable or oversized entries */ }
+        }
+        return parts.length ? `ZIP archive: ${path.basename(att.name || "upload.zip")}\nRead ${parts.length} text/code files (up to 4 MB total).\n${parts.join("\n")}` : "ZIP archive received, but it contained no supported text or source-code files to inspect.";
+      } catch (error) {
+        console.error("ZIP attachment inspection failed:", error.message);
+        return "ZIP archive received, but this server could not inspect it. Ensure the archive is valid and try again.";
+      } finally {
+        await fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {});
+      }
+    }
     if (name.endsWith(".pdf") || mimeType === "application/pdf") {
       const parser = new PDFParse({ data: buffer });
       try {
@@ -990,7 +1011,7 @@ app.post("/api/chat", authenticate, async (req, res) => {
               ? " Write in clear, natural Spanish with correct accents and punctuation. Use broadly understandable Spanish and keep technical explanations accessible."
               : "") +
           (workspaceEnabled
-            ? " The user has a sandboxed Workspace open — a real but isolated Node.js filesystem and terminal only you and they can see, not the real internet or their actual computer. Use the read_file, write_file, list_dir, and run_command tools to actually build/inspect/run things there instead of just describing code. When the user asks to package or ZIP a project folder, use zip_folder and tell them the download link is in the Workspace panel and expires after two hours. The ZIP process automatically excludes .env files and private keys. Prefer running a command to verify something (e.g. actually running a script) over guessing at its output. Keep tool calls purposeful — don't explore aimlessly."
+            ? " The user has a sandboxed Workspace open — a real but isolated Node.js filesystem and terminal only you and they can see, not the real internet or their actual computer. Use the read_file, write_file, list_dir, and run_command tools to actually build/inspect/run things there instead of just describing code. You may inspect user-uploaded ZIP archives and read their safe text/code contents, but never create, package, or return a ZIP archive for download. Prefer running a command to verify something (e.g. actually running a script) over guessing at its output. Keep tool calls purposeful — don't explore aimlessly."
             : " If the user asks you to package a project into a ZIP but the Workspace is not open, tell them to open Workspace from the add menu and ask again so you can package the project files. ") +
           personalizationPrompt,
       },

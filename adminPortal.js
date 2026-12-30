@@ -191,13 +191,13 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
       const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com";
       const [[users], [totalAdmins], [activeUsers], [activeAdmins], [sessions], [accounts], [reports], [tickets]] = await Promise.all([
         pool.query("SELECT COUNT(*)::int AS count FROM users"),
-        pool.query("SELECT COUNT(*)::int AS count FROM users WHERE is_admin = TRUE OR LOWER(email) = LOWER(?)", [superAdminEmail]),
+        pool.query("SELECT COUNT(DISTINCT id)::int AS count FROM users WHERE is_admin = TRUE OR is_super_admin = TRUE OR LOWER(email) = LOWER(?)", [superAdminEmail]),
         // A user's session is counted as active while its 7-day JWT window is still current
         // and the session has not been explicitly revoked.
         pool.query(`SELECT COUNT(DISTINCT u.id)::int AS count FROM users u JOIN sessions s ON s.user_id = u.id WHERE s.revoked_at IS NULL AND s.created_at >= NOW() - INTERVAL '7 days' AND u.is_suspended = FALSE`),
         pool.query(`SELECT COUNT(DISTINCT u.id)::int AS count FROM users u
           JOIN sessions s ON s.user_id = u.id AND s.revoked_at IS NULL AND s.created_at >= NOW() - INTERVAL '7 days'
-          WHERE (u.is_admin = TRUE OR LOWER(u.email) = LOWER(?)) AND u.is_suspended = FALSE`, [superAdminEmail]),
+          WHERE (u.is_admin = TRUE OR u.is_super_admin = TRUE OR LOWER(u.email) = LOWER(?)) AND u.is_suspended = FALSE`, [superAdminEmail]),
         pool.query("SELECT COUNT(*)::int AS count FROM sessions WHERE revoked_at IS NULL AND created_at >= NOW() - INTERVAL '7 days'"),
         pool.query("SELECT COUNT(*)::int AS count FROM social_accounts"),
         pool.query("SELECT COUNT(*)::int AS count FROM content_reports WHERE status IN ('open','reviewing')"),
@@ -483,6 +483,20 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
     if (!subject || !message) return res.status(400).json({ success: false, error: "A subject and message are required." });
     const [result] = await pool.query("INSERT INTO support_tickets (user_id, subject, message) VALUES (?, ?, ?) RETURNING id", [req.user.id, subject, message]);
     return res.status(201).json({ success: true, id: result.insertId });
+  });
+
+  app.delete("/api/support/my-tickets/:id", authenticate, async (req, res) => {
+    if (req.user.isGuest) return res.status(401).json({ success: false, error: "Sign in to manage support requests." });
+    const [result] = await pool.query("DELETE FROM support_tickets WHERE id = ? AND user_id = ?", [req.params.id, req.user.id]);
+    if (!result.affectedRows) return res.status(404).json({ success: false, error: "Support request not found." });
+    return res.json({ success: true });
+  });
+
+  app.delete("/api/admin/portal/support/:id", authenticate, requireAdmin, async (req, res) => {
+    const [result] = await pool.query("DELETE FROM support_tickets WHERE id = ?", [req.params.id]);
+    if (!result.affectedRows) return res.status(404).json({ success: false, error: "Support request not found." });
+    await writeAudit(pool, req, "support_ticket.deleted", "support_ticket", req.params.id, {});
+    return res.json({ success: true });
   });
 
   app.patch("/api/admin/portal/support/:id/read", authenticate, requireAdmin, async (req, res) => {
