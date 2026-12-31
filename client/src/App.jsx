@@ -18,6 +18,7 @@ import WorkspacePanel from "./workspace/WorkspacePanel.jsx";
 import { useWebContainer } from "./workspace/useWebContainer.js";
 import DataControlsView from "./DataControlsView.jsx";
 import AdminView from "./AdminView.jsx";
+import { usePwaInstall } from "./usePwaInstall.js";
 import "./App.css";
 
 // Lazy-loaded: pulls in @imgly/background-removal (and its on-demand WASM/model
@@ -592,8 +593,8 @@ function getStorageBreakdown() {
   return { chats, images, other, total: chats + images + other };
 }
 
-export function SettingsPanel({ settings, onUpdate, onClose, user, onUpdateUser, onClearHistory, chats, setChats, onOpenLibrary, onLogout, embedded = false, initialCategory = 'general', hideGeneralCategory = false }) {
-  const [category, setCategory] = useState(initialCategory);
+export function SettingsPanel({ settings, onUpdate, onClose, user, onUpdateUser, onClearHistory, chats, setChats, onOpenLibrary, onLogout, embedded = false }) {
+  const [category, setCategory] = useState('general');
   const [navSearch, setNavSearch] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [passwordExpanded, setPasswordExpanded] = useState(false);
@@ -880,10 +881,7 @@ export function SettingsPanel({ settings, onUpdate, onClose, user, onUpdateUser,
     showToast('success', 'Age verified');
   };
 
-  const availableCategories = hideGeneralCategory
-    ? [...SETTINGS_CATEGORIES.filter(c => c.id === 'account'), ...SETTINGS_CATEGORIES.filter(c => c.id !== 'account' && c.id !== 'general')]
-    : SETTINGS_CATEGORIES;
-  const visibleCategories = availableCategories.filter(c => c.label.toLowerCase().includes(navSearch.toLowerCase()));
+  const visibleCategories = SETTINGS_CATEGORIES.filter(c => c.label.toLowerCase().includes(navSearch.toLowerCase()));
 
   return (
     <div className={embedded ? "settings-panel-embedded-shell" : "modal-overlay"} onClick={embedded ? undefined : onClose}>
@@ -2405,6 +2403,8 @@ export function getInitialSettings() {
 export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccount, onSwitchAccount }) {
   const chatsKey = `figoai_chats_${user.id}`;
   const adminChatUser = isAdminChatUser(user);
+  const { isInstalled, canPromptInstall, isIos, promptInstall } = usePwaInstall();
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
 
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -3054,6 +3054,14 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
     </>
   );
 
+  const handleInstallApp = async () => {
+    if (canPromptInstall) {
+      await promptInstall();
+      return;
+    }
+    setInstallHelpOpen(true);
+  };
+
   return (
     <div
       className={`app-container theme-${effectiveTheme} ${settings.contrast==='high'?'contrast-high':''}`}
@@ -3199,14 +3207,14 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
       </div>
 
       <div className="main">
+        <header className="header">
+          <button className={`header__menu-btn header__menu-btn--mobile ${activeView !== 'chat' && !sidebarOpen ? 'header__menu-btn--view' : ''}`} onClick={()=>setSidebarOpen(true)} title="Open menu"><Icons.Menu/></button>
+          <div className="header__title header__title--mobile">FigoAI</div>
+          {adminChatUser && <a className="admin-chat-back-link" href="/admin"><Icons.Shield size={16}/> Back to Admin</a>}
+          {!isInstalled && <button className="install-app-button" type="button" onClick={handleInstallApp}><Icons.Download size={17}/> Install App</button>}
+        </header>
         {activeView === 'chat' ? (
           <>
-            <header className="header">
-              <button className="header__menu-btn header__menu-btn--mobile" onClick={()=>setSidebarOpen(true)} title="Open menu"><Icons.Menu/></button>
-              <div className="header__title header__title--mobile">FigoAI</div>
-              {adminChatUser && <a className="admin-chat-back-link" href="/admin"><Icons.Shield size={16}/> Back to Admin</a>}
-            </header>
-
             <div className="chat-area">
               {messages.length===0 && !loading ? (
                 <div className="welcome">
@@ -3239,7 +3247,6 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
           </>
         ) : (
           <div className="view-scroll">
-            {!sidebarOpen && <button className="header__menu-btn view-scroll__menu" onClick={()=>setSidebarOpen(true)}><Icons.Menu/></button>}
             {activeView==='images' && <ImagesView user={user}/>}
             {activeView==='library' && <LibraryView user={user} chats={chats} initialTab={libraryTab}/>}
             {activeView==='support' && <SupportView user={user} onSignIn={onAddAccount}/>}
@@ -3301,6 +3308,17 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
             }}
           />
         </Suspense>
+      )}
+      {installHelpOpen && (
+        <div className="modal-overlay" onClick={() => setInstallHelpOpen(false)}>
+          <div className="install-help-dialog" role="dialog" aria-modal="true" aria-labelledby="install-help-title" onClick={(event) => event.stopPropagation()}>
+            <div className="install-help-dialog__header"><h2 id="install-help-title">Install Figo AI</h2><button type="button" onClick={() => setInstallHelpOpen(false)} aria-label="Close install instructions"><Icons.X size={18}/></button></div>
+            <p>{isIos
+              ? <>In Safari, tap the <b>Share</b> button, choose <b>Add to Home Screen</b>, then tap <b>Add</b>.</>
+              : <>Open your browser menu and choose <b>Install app</b> or <b>Add to Home Screen</b>. On desktop, look for the install icon in the address bar or choose <b>Install Figo AI</b> from the browser menu.</>}</p>
+            <div className="install-help-dialog__actions"><button type="button" className="btn-primary" onClick={() => setInstallHelpOpen(false)}>Got it</button></div>
+          </div>
+        </div>
       )}
     </div>
   );

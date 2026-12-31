@@ -10,6 +10,7 @@ import { DataGrid } from "@mui/x-data-grid";
 import { clearServerChats, getToken, listChats, setToken, syncChats, updateAvatar } from "./api.js";
 import LibraryView from "./LibraryView.jsx";
 import { getInitialSettings, SettingsPanel } from "./App.jsx";
+import { usePwaInstall } from "./usePwaInstall.js";
 import "./AdminPortal.css";
 
 const DRAWER_WIDTH = 252;
@@ -277,8 +278,7 @@ function AdminPortal() {
   const [authError, setAuthError] = useState("");
   const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "overview");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [deferredInstall, setDeferredInstall] = useState(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const { isInstalled, canPromptInstall, isIos, promptInstall } = usePwaInstall();
   const isMobileOrTablet = useMediaQuery(THEME.breakpoints.down("lg"));
   const [notice, setNotice] = useState({ open: false, message: "", severity: "success" });
   const [overview, setOverview] = useState(null);
@@ -339,11 +339,6 @@ function AdminPortal() {
     const authErrorParam = hash.get("auth_error");
     if (token) setToken(token);
     if (authErrorParam) setAuthError(authErrorParam);
-    const installed = window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
-    setIsInstalled(!!installed);
-    const onBeforeInstall = (event) => { event.preventDefault(); setDeferredInstall(event); };
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", () => { setIsInstalled(true); setDeferredInstall(null); });
     const invite = new URLSearchParams(window.location.search).get("invite");
     if (!invite && getToken()) {
       loadIdentity().catch((error) => {
@@ -353,7 +348,6 @@ function AdminPortal() {
     } else {
       setLoading(false);
     }
-    return () => window.removeEventListener("beforeinstallprompt", onBeforeInstall);
   }, [loadIdentity]);
 
   const refreshPage = useCallback(async (page = tab) => {
@@ -459,16 +453,11 @@ function AdminPortal() {
   };
 
   const handleInstall = async () => {
-    if (deferredInstall) {
-      deferredInstall.prompt();
-      await deferredInstall.userChoice.catch(() => null);
-      setDeferredInstall(null);
+    if (canPromptInstall) {
+      await promptInstall();
       return;
     }
-    const ua = window.navigator.userAgent || "";
-    const isIos = /iphone|ipad|ipod/i.test(ua);
-    if (isIos || isMobileOrTablet) setIosHelp(true);
-    else notify("Use your browser menu and choose Install app or Create shortcut.", "info");
+    setIosHelp(true);
   };
 
   const handleLogout = () => { setToken(null); setUser(null); setAuthError(""); };
@@ -672,7 +661,7 @@ function AdminPortal() {
     isGuest: false,
     ageVerified: !!user.ageVerified,
   };
-  const userSettingsPanel = (initialCategory = "general") => <SettingsPanel
+  const userSettingsPanel = () => <SettingsPanel
     settings={userSettings}
     onUpdate={setUserSettings}
     onClose={() => selectTab("overview")}
@@ -684,11 +673,9 @@ function AdminPortal() {
     onOpenLibrary={(section) => { setLibraryTab(section); selectTab("library"); }}
     onLogout={handleLogout}
     embedded
-    initialCategory={initialCategory}
-    hideGeneralCategory={initialCategory === 'account'}
   />;
 
-  const showInstallButton = isMobileOrTablet && !isInstalled;
+  const showInstallButton = !isInstalled;
   const content = (() => {
     if (tab === "overview") return <>
       <SectionHeading title="Overview" subtitle="Live account and service activity from your FigoAI database." action={<Button variant="outlined" startIcon={<MaterialIcon name="refresh" />} onClick={() => refreshPage("overview")}>Refresh</Button>} />
@@ -765,7 +752,6 @@ function AdminPortal() {
         </Stack>
         <Alert severity="info" sx={{ mt: 2 }}>If you remove your photo, your profile will display the first letter of your name.</Alert>
       </CardContent></Card>
-      <Box sx={{ mt: 2.5 }}>{userSettingsPanel("account")}</Box>
     </>;
     if (tab === "social") return <><SectionHeading title="Social connections" subtitle="Connect Instagram and manage draft, scheduled and published posts." action={<Stack direction="row" spacing={1}><Button variant="outlined" startIcon={<MaterialIcon name="add_photo_alternate" />} onClick={() => setPostOpen(true)} disabled={!socialAccounts.length}>Create post</Button><Button variant="contained" startIcon={<MaterialIcon name="link" />} onClick={connectInstagram}>Connect Instagram</Button></Stack>} />
       {!overview?.integrations?.instagram && <Alert severity="info" sx={{ mb: 2 }}>Instagram OAuth is not configured yet. Add the Meta app credentials and token-encryption key to your server environment to enable the Connect button.</Alert>}
@@ -821,7 +807,7 @@ function AdminPortal() {
 
     <Dialog open={postOpen} onClose={() => setPostOpen(false)} fullWidth maxWidth="sm"><DialogTitle>Create Instagram post</DialogTitle><DialogContent><Stack spacing={1.8} sx={{ pt: 1 }}><TextField select label="Instagram account" value={postForm.accountId} onChange={(e) => setPostForm((p) => ({ ...p, accountId: e.target.value }))}>{socialAccounts.map((a) => <MenuItem key={a.id} value={a.id}>{`@${a.username}`}</MenuItem>)}</TextField><TextField label="Public image URL (HTTPS)" value={postForm.imageUrl} onChange={(e) => setPostForm((p) => ({ ...p, imageUrl: e.target.value }))} helperText="Instagram must be able to fetch the image from a public URL."/><TextField label="Caption" multiline minRows={3} value={postForm.caption} onChange={(e) => setPostForm((p) => ({ ...p, caption: e.target.value }))} inputProps={{ maxLength: 2200 }} helperText={`${postForm.caption.length}/2200`}/><TextField label="Schedule (optional)" type="datetime-local" value={postForm.scheduledAt} onChange={(e) => setPostForm((p) => ({ ...p, scheduledAt: e.target.value }))} InputLabelProps={{ shrink: true }} /></Stack></DialogContent><DialogActions><Button onClick={() => setPostOpen(false)}>Cancel</Button><Button variant="contained" onClick={savePost} disabled={!postForm.accountId || !postForm.imageUrl.trim()}>{postForm.scheduledAt ? "Schedule post" : "Save draft"}</Button></DialogActions></Dialog>
 
-    <Dialog open={iosHelp} onClose={() => setIosHelp(false)} fullWidth maxWidth="xs"><DialogTitle>Install Figo Console</DialogTitle><DialogContent><Typography fontSize={14} color="text.secondary">To add this app to your home screen, open the browser Share menu, choose <b>Add to Home Screen</b>, then tap <b>Add</b>. In Chrome or Edge, use the browser menu and select <b>Install app</b>.</Typography></DialogContent><DialogActions><Button onClick={() => setIosHelp(false)}>Got it</Button></DialogActions></Dialog>
+    <Dialog open={iosHelp} onClose={() => setIosHelp(false)} fullWidth maxWidth="xs"><DialogTitle>Install Figo Console</DialogTitle><DialogContent><Typography fontSize={14} color="text.secondary">{isIos ? <>In Safari, tap the <b>Share</b> button, choose <b>Add to Home Screen</b>, then tap <b>Add</b>.</> : isMobileOrTablet ? <>Open your browser menu and choose <b>Install app</b> or <b>Add to Home Screen</b>.</> : <>Choose the install icon in your browser’s address bar, or open the browser menu and select <b>Install Figo AI</b>.</>}</Typography></DialogContent><DialogActions><Button onClick={() => setIosHelp(false)}>Got it</Button></DialogActions></Dialog>
     <Snackbar open={notice.open} autoHideDuration={5500} onClose={() => setNotice((n) => ({ ...n, open: false }))} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}><Alert severity={notice.severity} variant="filled" onClose={() => setNotice((n) => ({ ...n, open: false }))}>{notice.message}</Alert></Snackbar>
     <Snackbar open={new URLSearchParams(window.location.search).get("connected") === "1"} autoHideDuration={6000} message="Instagram connected successfully." />
     {new URLSearchParams(window.location.search).get("social_error") && <Alert severity="error" sx={{ position: "fixed", bottom: 20, right: 20, zIndex: 1400 }}>{new URLSearchParams(window.location.search).get("social_error")}</Alert>}

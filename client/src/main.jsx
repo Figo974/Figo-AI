@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Router from "./Router.jsx";
 import AdminPortal from "./AdminPortal.jsx";
+import NewYearCelebration from "./NewYearCelebration.jsx";
 import "./index.css";
 
 const isAdminPortal = window.location.pathname.startsWith("/admin");
@@ -14,6 +15,7 @@ function FigoLaunch() {
   }, []);
   return <>
     {isAdminPortal ? <AdminPortal /> : <Router />}
+    <NewYearCelebration />
     {showSplash && <div className="figo-launch-splash" role="status" aria-label="Figo AI is starting">
       <img src="/logo-mark.png" alt="Figo AI" />
       <span>Figo AI</span>
