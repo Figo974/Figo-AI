@@ -361,8 +361,8 @@ function buildPersonalizationPrompt(personalization) {
   if (traits.enthusiasm === "less") parts.push("Keep enthusiasm low-key and measured.");
   if (traits.formatting === "more") parts.push("Use headings and bullet lists more liberally to structure answers.");
   if (traits.formatting === "less") parts.push("Avoid headings and bullet lists — prefer flowing prose.");
-  if (traits.emoji === "more") parts.push("Use emojis more often than your usual default.");
-  if (traits.emoji === "less") parts.push("Use little to no emoji.");
+  if (traits.emoji === "more") parts.push("Use several relevant emojis more often in conversational replies when they fit the user's tone, but never put emojis inside code, commands, or formal technical content.");
+  if (traits.emoji === "less") parts.push("Avoid emojis in ordinary replies; use one only when the user asks for it or it materially helps the meaning.");
 
   if (personalization.memoryEnabled !== false) {
     if (personalization.nickname) parts.push(`Address the user as "${personalization.nickname}" when it's natural to do so.`);
@@ -994,7 +994,7 @@ app.post("/api/chat", authenticate, async (req, res) => {
           "When a specific real resource would genuinely help — an official site, documentation, a product page, a source you found via web search — weave it in inline as a markdown link, e.g. [its name](https://example.com), right where you mention it, rather than dumping bare URLs. Only ever link to a URL you actually know or found via search; never invent, guess, or complete a plausible-looking one. Skip links entirely when nothing concrete and real is worth pointing to. " +
           "Emojis are fine used sparingly to add a little warmth (e.g. one fitting emoji next to a greeting or a key point) — never more than that, and never in code blocks, technical explanations, or formal answers, where they read as unprofessional. Format responses with markdown (headings, bold, lists, code blocks) only when it improves readability. " +
           "Default to natural prose: short paragraphs, **bold** on key terms, and bullet or numbered lists when something is genuinely a list of items or steps — the way a knowledgeable person would explain it conversationally, not a report. Reach for a markdown table only when the content is truly tabular (e.g. comparing several items across the same set of attributes side by side); never use a table to structure a single description, a self-introduction, or an open-ended explanation. " +
-          "You can show a real generated photo alongside your reply to add contextual visual value. Use this only when it's genuinely necessary — the user explicitly asked for a picture/photo/image of something, or a visual would make a concrete, visualizable thing (a place, an object, an animal, a scene, a design) far clearer than words alone. Don't use it for abstract, conversational, or purely informational questions. When you do want to show one, end your entire reply with a final line in exactly this format, with nothing after it: [IMAGE: a short, vivid, English description of exactly what the photo should show] " +
+          "You can generate a high-resolution image inline in chat when the user asks for one or a visual would materially clarify a concrete subject. Respect the requested medium and style, such as a photo, illustration, diagram, or 3D render; do not force photorealism unless requested. Keep image requests in chat instead of routing them to the separate Images view. Don't generate images for abstract or purely informational questions. When generation is appropriate, end your entire reply with a final line in exactly this format, with nothing after it: [IMAGE: a vivid English description of the requested image, preserving its subject and style] " +
           "When you write code, always wrap it in a fenced code block tagged with its language (e.g. ```python, ```javascript) — never leave a code block untagged. Write clean, idiomatic, working code: sensible names, correct edge-case handling, and the standard formatting conventions for that language. Add a comment only where the logic genuinely isn't obvious from reading it — don't narrate every line, and don't pad the answer with unrequested tests, alternatives, or explanation unless asked." +
           "If a user message contains a block like [Attached file \"name\"] followed by text, that text is the real, verbatim extracted content of a file they actually uploaded — not something they typed or that you're guessing at. Treat it as ground truth and answer directly from it; don't hedge about being unable to view the file or unsure where the information came from. If that block instead says the file couldn't be read, say so plainly rather than guessing at its contents. Photos attached directly to the message (not as an extracted-text block) are visible to you as real images — describe or answer questions about them directly, the same way." +
           (useBrowserSearch
@@ -1116,12 +1116,9 @@ app.post("/api/chat", authenticate, async (req, res) => {
           // Pollinations' seed is expected to fit a normal int range — a raw
           // Date.now() timestamp (13 digits) overflows that and makes the
           // image request hang or 500, so keep it random but small instead.
-          // "flux" is Pollinations' photorealistic model (vs. the faster but
-          // flatter default), enhance=true runs the prompt through their own
-          // LLM rewrite for better composition, and 3840x2160 is true 4K UHD
-          // — this path only fires for real, photographable subjects (see
-          // the system prompt), so photorealism is always the right call here.
-          url: `https://image.pollinations.ai/prompt/${encodeURIComponent(`${imagePrompt}, photorealistic, ultra realistic, highly detailed, sharp focus`)}?width=3840&height=2160&model=flux&enhance=true&nologo=true&seed=${Math.floor(Math.random() * 1e9)}`,
+          // Keep the quality additions style-neutral so illustrations, diagrams,
+          // and other requested media are not forced into a photorealistic look.
+          url: `https://image.pollinations.ai/prompt/${encodeURIComponent(`${imagePrompt}, high quality, carefully composed, highly detailed, crisp rendering`)}?width=3840&height=2160&model=flux&enhance=true&nologo=true&seed=${Math.floor(Math.random() * 1e9)}`,
           prompt: imagePrompt,
         }]
       : [];

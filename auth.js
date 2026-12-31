@@ -71,6 +71,17 @@ async function authenticate(req, res, next) {
       if (isConfiguredSuperAdmin(accountRows[0].email) && (!accountRows[0].google_id || !["google", "passkey"].includes(payload.authMethod))) {
         return res.status(403).json({ success: false, error: "The configured super-admin account must use verified Google sign-in or a passkey enrolled after Google verification." });
       }
+
+      // Persist real account activity while limiting this write to once per
+      // minute per user, even when the client makes several API calls at once.
+      try {
+        await pool.query(
+          "UPDATE users SET last_active_at = NOW() WHERE id = ? AND (last_active_at IS NULL OR last_active_at < NOW() - INTERVAL '1 minute')",
+          [payload.sub]
+        );
+      } catch (activityError) {
+        console.warn("Could not persist account activity:", activityError.message);
+      }
     }
 
     req.user = { id: payload.sub, username: payload.username, isGuest: !!payload.guest };

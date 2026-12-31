@@ -66,6 +66,7 @@ async function createSession(pool, userId, req) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [userId, jti, deviceType, os, browser, ip || null, geo?.city || null, geo?.regionCode || null, ua.slice(0, 512)]
   );
+  await pool.query("UPDATE users SET last_active_at = NOW() WHERE id = ?", [userId]);
 
   const [userRows] = await pool.query("SELECT email, advanced_security_enrolled FROM users WHERE id = ?", [userId]);
   const enrolled = !!userRows[0]?.advanced_security_enrolled;

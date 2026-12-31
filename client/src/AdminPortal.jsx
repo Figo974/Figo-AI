@@ -681,9 +681,9 @@ function AdminPortal() {
       <SectionHeading title="Overview" subtitle="Live account and service activity from your FigoAI database." action={<Button variant="outlined" startIcon={<MaterialIcon name="refresh" />} onClick={() => refreshPage("overview")}>Refresh</Button>} />
       <Box className="admin-stat-grid">
         <StatCard label="Total users" value={overview?.totalUsers ?? "—"} icon="group" note="All registered accounts" />
-        <StatCard label="Active users" value={overview?.activeUsers ?? "—"} icon="person_check" tone="green" note="Signed in within the last 7 days" />
+        <StatCard label="Active users" value={overview?.activeUsers ?? "—"} icon="person_check" tone="green" note="Used FigoAI in the past 7 days" />
         <StatCard label="Total admins" value={overview?.totalAdmins ?? "—"} icon="admin_panel_settings" tone="purple" note="Admin and super-admin accounts" />
-        <StatCard label="Active admins" value={overview?.activeAdmins ?? "—"} icon="verified_user" tone="green" note="Admins with a current session" />
+        <StatCard label="Active admins" value={overview?.activeAdmins ?? "—"} icon="verified_user" tone="green" note="Admin accounts used FigoAI in the past 7 days" />
       </Box>
       <Box className="admin-overview-lower">
         <Card><CardContent>

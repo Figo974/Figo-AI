@@ -1001,6 +1001,7 @@ export function SettingsPanel({ settings, onUpdate, onClose, user, onUpdateUser,
                     <h3>Emoji</h3>
                     <SettingsDropdown value={settings.traits?.emoji || 'default'} options={DEGREE_OPTIONS} onChange={(v)=>updateTrait('emoji', v)} />
                   </div>
+                  <p>More adds relevant emojis to conversational replies; Less keeps them rare. Code and command syntax stay emoji-free.</p>
                 </div>
 
                 <div className="settings-section">

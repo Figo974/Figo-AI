@@ -126,7 +126,8 @@ async function initDb() {
       github_id VARCHAR(64) NULL UNIQUE,
       reset_token_hash VARCHAR(64) NULL,
       reset_token_expires TIMESTAMP NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_active_at TIMESTAMP NULL
     )
   `);
 
@@ -198,6 +199,19 @@ async function initDb() {
       CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
+
+  await ensureColumn("users", "last_active_at", "last_active_at TIMESTAMP NULL");
+  await pool.query(`
+    UPDATE users AS u
+    SET last_active_at = latest_session.created_at
+    FROM (
+      SELECT user_id, MAX(created_at) AS created_at
+      FROM sessions
+      GROUP BY user_id
+    ) AS latest_session
+    WHERE u.id = latest_session.user_id AND u.last_active_at IS NULL
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS users_last_active_at_idx ON users(last_active_at)");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS family_invites (
