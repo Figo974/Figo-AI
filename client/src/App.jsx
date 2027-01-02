@@ -925,7 +925,7 @@ export function SettingsPanel({ settings, onUpdate, onClose, user, onUpdateUser,
                   <div className="settings-row">
                     <div>
                       <h3>Higher intelligence</h3>
-                      <p>FigoAI switches to its most capable model when this is on (same as the brain icon in the message box).</p>
+                      <p>FigoAI uses more reasoning for careful answers on supported models. Complex replies may take longer (same as the brain icon in the message box).</p>
                     </div>
                     <Toggle checked={!!settings.smartMode} onChange={(v)=>onUpdate({...settings, smartMode:v})} />
                   </div>
@@ -2857,15 +2857,9 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
     setShowSettings(false);
   };
 
-  // Priority: an explicit research mode > "Higher intelligence" > the
-  // Personalization > Advanced "Web search" default > whatever's picked in
-  // Personalization > AI Model.
-  const getModel = () => {
-    if (researchMode) return settings.model;
-    if (settings.smartMode) return SMART_MODEL;
-    if (settings.defaultWebSearch) return settings.model;
-    return settings.model;
-  };
+  // Higher intelligence changes reasoning effort while preserving the
+  // selected model; the server still routes coding, search, and vision tasks.
+  const getModel = () => settings.model;
 
   const getPersonalization = () => ({
     tone: settings.tone,
@@ -3045,7 +3039,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
             {settings.dictationEnabled !== false && (
               <button type="button" className={`input-btn voice-btn ${isListening?'listening':''}`} onClick={toggleVoice} disabled={composerDisabled} title="Dictate"><Icons.Mic/></button>
             )}
-            <button type="button" className={`input-btn ${settings.smartMode?'active':''}`} onClick={()=>setSettings(s=>({...s, smartMode:!s.smartMode}))} title={settings.smartMode ? "Higher intelligence on — using the most capable model" : "Higher intelligence — switch to the most capable model"}><Icons.Brain/></button>
+            <button type="button" className={`input-btn ${settings.smartMode?'active':''}`} onClick={()=>setSettings(s=>({...s, smartMode:!s.smartMode}))} title={settings.smartMode ? "Higher intelligence on — using more reasoning" : "Higher intelligence — use more reasoning for this chat"}><Icons.Brain/></button>
             <button type="submit" className="send-btn" disabled={composerDisabled||!input.trim()}><Icons.Send/></button>
           </div>
         </div>

@@ -118,6 +118,11 @@ const CODING_MODEL = process.env.GROQ_CODING_MODEL || "qwen/qwen3.8-27b";
 const TITLE_MODEL = process.env.GROQ_TITLE_MODEL || "llama-3.1-8b-instant";
 const SEARCH_MODEL = process.env.GROQ_SEARCH_MODEL || "openai/gpt-oss-120b";
 const VISION_MODEL = process.env.GROQ_VISION_MODEL || "qwen/qwen3.8-27b";
+const REASONING_EFFORT_MODELS = new Set([
+  "openai/gpt-oss-20b",
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+]);
 const ALLOWED_MODELS = [...new Set([MODEL, CODING_MODEL, SEARCH_MODEL, VISION_MODEL])];
 // "auto" (or anything unset/unrecognized) means no override — the model replies in whatever
 // language the user wrote in, which is its normal default behavior. Keys must
@@ -913,13 +918,14 @@ app.post("/api/chat", authenticate, async (req, res) => {
       ? VISION_MODEL
       : (useBrowserSearch ? SEARCH_MODEL : requestedModel);
 
-    // "Higher intelligence" (the Brain toggle) used to just re-select
-    // openai/gpt-oss-120b — which is already the default model everyone
-    // gets, so it silently did nothing for most users. The GPT-OSS models
-    // actually support a reasoning_effort dial; that's the real lever for
-    // visibly smarter (if slower) answers, so wire the toggle to that instead.
+    // Higher intelligence keeps the normal task-based model routing and asks
+    // supported reasoning models to spend more effort on the answer.
     const smartMode = req.body.smart === true;
-    const supportsReasoningEffort = false;
+    const reasoningEffortFor = model => (
+      smartMode && REASONING_EFFORT_MODELS.has(model)
+        ? { reasoning_effort: "high" }
+        : {}
+    );
 
     // Workspace: the client sends workspaceEnabled once it has a booted
     // WebContainer to run tools against, plus (on continuation calls within
@@ -997,6 +1003,9 @@ app.post("/api/chat", authenticate, async (req, res) => {
           "You can generate a high-resolution image inline in chat when the user asks for one or a visual would materially clarify a concrete subject. Respect the requested medium and style, such as a photo, illustration, diagram, or 3D render; do not force photorealism unless requested. Keep image requests in chat instead of routing them to the separate Images view. Don't generate images for abstract or purely informational questions. When generation is appropriate, end your entire reply with a final line in exactly this format, with nothing after it: [IMAGE: a vivid English description of the requested image, preserving its subject and style] " +
           "When you write code, always wrap it in a fenced code block tagged with its language (e.g. ```python, ```javascript) — never leave a code block untagged. Write clean, idiomatic, working code: sensible names, correct edge-case handling, and the standard formatting conventions for that language. Add a comment only where the logic genuinely isn't obvious from reading it — don't narrate every line, and don't pad the answer with unrequested tests, alternatives, or explanation unless asked." +
           "If a user message contains a block like [Attached file \"name\"] followed by text, that text is the real, verbatim extracted content of a file they actually uploaded — not something they typed or that you're guessing at. Treat it as ground truth and answer directly from it; don't hedge about being unable to view the file or unsure where the information came from. If that block instead says the file couldn't be read, say so plainly rather than guessing at its contents. Photos attached directly to the message (not as an extracted-text block) are visible to you as real images — describe or answer questions about them directly, the same way." +
+          (smartMode
+            ? " The user enabled Higher intelligence. Take extra care with multi-step tasks: identify the goal, check assumptions, verify calculations and code mentally, and resolve likely edge cases before answering. Keep private reasoning private; give the user the clearest useful answer and a concise explanation when it helps."
+            : "") +
           (useBrowserSearch
             ? (deepResearch
               ? " The user selected Deep Research. Use browser_search to investigate the question from several useful angles, prioritize primary and authoritative sources, compare publication dates with the dates events happened, and write a sourced report with context, key facts, meaningful differences, and a concise synthesis."
@@ -1033,7 +1042,7 @@ app.post("/api/chat", authenticate, async (req, res) => {
           messages: messages,
           temperature,
           stream: false,
-          ...(supportsReasoningEffort ? { reasoning_effort: smartMode ? "high" : "medium" } : {}),
+          ...reasoningEffortFor(requestedModelForCompletion),
           ...(requestTools.length > 0 ? { tools: requestTools } : {}),
           ...(useBrowserSearch ? { tool_choice: "required" } : {}),
         },
@@ -1064,7 +1073,7 @@ app.post("/api/chat", authenticate, async (req, res) => {
           messages: messages,
           temperature,
           stream: false,
-          ...(supportsReasoningEffort ? { reasoning_effort: smartMode ? "high" : "medium" } : {}),
+          ...reasoningEffortFor(fallbackModel),
           ...(requestTools.length > 0 ? { tools: requestTools } : {}),
           ...(useBrowserSearch ? { tool_choice: "required" } : {}),
         },
