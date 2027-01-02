@@ -49,7 +49,7 @@ services:
       - key: GOOGLE_CLIENT_SECRET
         sync: false
       - key: SUPER_ADMIN_EMAIL
-        sync: false
+        value: figobizimana10@gmail.com
       - key: META_INSTAGRAM_APP_ID
         sync: false
       - key: META_INSTAGRAM_APP_SECRET
