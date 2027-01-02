@@ -616,3 +616,15 @@
 @media(max-width:900px){.admin-approval-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.admin-approval-section .MuiCardContent-root{padding:16px}.admin-approval-row{flex-direction:column;align-items:stretch;gap:10px}.admin-approval-actions{width:100%;min-width:0}.admin-approval-actions .MuiButton-root,.admin-approval-single-action{flex:1 1 0;min-width:0;overflow-wrap:anywhere}.admin-approval-page .MuiButton-root{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){.admin-approval-page .MuiButton-root,.admin-approval-page .MuiChip-root,.admin-approval-row,.admin-approval-warning{transition:none}}
+
+.super-admin-hub{min-width:0;max-width:100%}
+.super-admin-hub__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.super-admin-hub__card{min-width:0;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.super-admin-hub__card:hover{transform:translateY(-2px);border-color:#6750a4!important;box-shadow:0 9px 22px rgba(0,0,0,.25)!important}
+.super-admin-hub__icon{display:flex;align-items:center;justify-content:center;flex:0 0 42px;width:42px;height:42px;border-radius:14px;background:rgba(208,188,255,.13);color:#D0BCFF}
+.super-admin-hub__details{flex:1;min-width:0}
+.super-admin-hub__details .MuiTypography-root+ .MuiTypography-root{margin-top:4px;overflow-wrap:anywhere}
+.super-admin-hub .MuiButton-root{min-height:44px;transition:transform .16s ease,background-color .16s ease,border-color .16s ease}
+.super-admin-hub .MuiButton-root:hover{transform:translateY(-1px)}
+@media(max-width:800px){.super-admin-hub__grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.super-admin-hub__card,.super-admin-hub .MuiButton-root{transition:none}}

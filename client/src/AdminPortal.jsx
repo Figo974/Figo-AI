@@ -51,6 +51,7 @@ const NAV = [
   { id: "support", label: "Support inbox", icon: "support_agent", group: "Workspace" },
   { id: "library", label: "Library", icon: "folder_open", group: "Workspace" },
   { id: "profile", label: "Profile settings", icon: "account_circle", group: "Workspace" },
+  { id: "super-admin", label: "Super Admin", icon: "verified_user", group: "Super admin", superOnly: true },
   { id: "admin-approval", label: "Admin Approval", icon: "admin_panel_settings", group: "Super admin", superOnly: true },
   { id: "social", label: "Social connections", icon: "share", group: "Super admin", superOnly: true },
   { id: "audit", label: "Audit logs", icon: "history", group: "Super admin", superOnly: true },
@@ -357,6 +358,31 @@ function AdminApprovalPage({ admins, users, invites, requests, loading, onInvite
         </Box>)}
       </Box>}
     </CardContent></Card>
+  </Box>;
+}
+
+function SuperAdminHome({ onNavigate }) {
+  const sections = [
+    { id: "admin-approval", title: "Admin Approval", description: "Review admin requests, invite admins, and manage access.", icon: "admin_panel_settings" },
+    { id: "social", title: "Social connections", description: "Manage connected accounts and publishing.", icon: "share" },
+    { id: "audit", title: "Audit logs", description: "Review privileged changes and account actions.", icon: "history" },
+    { id: "system-settings", title: "System settings", description: "View deployment and integration configuration.", icon: "tune" },
+    { id: "security", title: "Security controls", description: "Review admin boundaries and security status.", icon: "verified_user" },
+  ];
+
+  return <Box className="super-admin-hub">
+    <SectionHeading title="Super Admin" subtitle="Super-administrator tools for FigoAI." />
+    <Box className="super-admin-hub__grid">
+      {sections.map((section) => <Card className="super-admin-hub__card" key={section.id}>
+        <CardContent>
+          <Stack direction="row" alignItems="flex-start" spacing={1.5}>
+            <Box className="super-admin-hub__icon"><MaterialIcon name={section.icon} size={21} /></Box>
+            <Box className="super-admin-hub__details"><Typography fontWeight={750}>{section.title}</Typography><Typography color="text.secondary" fontSize={12.5}>{section.description}</Typography></Box>
+          </Stack>
+          <Button variant="outlined" fullWidth sx={{ mt: 2 }} onClick={() => onNavigate(section.id)}>Open {section.title}</Button>
+        </CardContent>
+      </Card>)}
+    </Box>
   </Box>;
 }
 
@@ -795,6 +821,7 @@ function AdminPortal() {
 
   const showInstallButton = !isInstalled;
   const content = (() => {
+    if (tab === "super-admin" && isSuperAdmin) return <SuperAdminHome onNavigate={selectTab} />;
     if (tab === "overview") return <>
       <SectionHeading title="Overview" subtitle="Live account and service activity from your FigoAI database." action={<Button variant="outlined" startIcon={<MaterialIcon name="refresh" />} onClick={() => refreshPage("overview")}>Refresh</Button>} />
       <Box className="admin-stat-grid">
