@@ -51,13 +51,13 @@ const NAV = [
   { id: "support", label: "Support inbox", icon: "support_agent", group: "Workspace" },
   { id: "library", label: "Library", icon: "folder_open", group: "Workspace" },
   { id: "profile", label: "Profile settings", icon: "account_circle", group: "Workspace" },
-  { id: "super-admin", label: "Super Admin", icon: "verified_user", group: "Super admin", superOnly: true },
-  { id: "admin-approval", label: "Admin Approval", icon: "admin_panel_settings", group: "Super admin", superOnly: true },
-  { id: "social", label: "Social connections", icon: "share", group: "Super admin", superOnly: true },
-  { id: "audit", label: "Audit logs", icon: "history", group: "Super admin", superOnly: true },
+  { id: "super-admin", label: "Super Admin", icon: "verified_user", group: "Super admin", superOnly: true, hidden: true },
+  { id: "admin-approval", label: "Admin Approval", icon: "admin_panel_settings", group: "Super admin", superOnly: true, hidden: true },
+  { id: "social", label: "Social connections", icon: "share", group: "Super admin", superOnly: true, hidden: true },
+  { id: "audit", label: "Audit logs", icon: "history", group: "Super admin", superOnly: true, hidden: true },
   { id: "settings", label: "Settings", icon: "settings", group: "Workspace" },
-  { id: "system-settings", label: "System settings", icon: "tune", group: "Super admin", superOnly: true },
-  { id: "security", label: "Security controls", icon: "verified_user", group: "Super admin", superOnly: true },
+  { id: "system-settings", label: "System settings", icon: "tune", group: "Super admin", superOnly: true, hidden: true },
+  { id: "security", label: "Security controls", icon: "verified_user", group: "Super admin", superOnly: true, hidden: true },
 ];
 
 function MaterialIcon({ name, size = 20, filled = false }) {
@@ -425,7 +425,7 @@ function AdminPortal() {
   const profileAvatarInput = useRef(null);
   const [iosHelp, setIosHelp] = useState(false);
 
-  const isSuperAdmin = user?.role === "super_admin";
+  const isSuperAdmin = user?.isSuperAdmin === true || user?.role === "super_admin";
   const navItems = useMemo(() => NAV.filter((item) => !item.superOnly || isSuperAdmin), [isSuperAdmin]);
   const activeTitle = navItems.find((item) => item.id === tab)?.label || "Overview";
 
@@ -878,6 +878,18 @@ function AdminPortal() {
 
     if (tab === "profile") return <>
       <SectionHeading title="Profile settings" subtitle="Manage your administrator profile and photo." />
+      {isSuperAdmin && <Card className="super-admin-profile-link" sx={{ maxWidth: 760, mb: 2 }}>
+        <CardContent>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.8} alignItems={{ xs: "stretch", sm: "center" }}>
+            <Box className="super-admin-profile-link__icon"><MaterialIcon name="verified_user" size={25} /></Box>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography fontWeight={800} fontSize={16}>Super Admin workspace</Typography>
+              <Typography color="text.secondary" fontSize={13}>Admin approvals, access management, audit logs, and security tools.</Typography>
+            </Box>
+            <Button variant="contained" startIcon={<MaterialIcon name="open_in_new" />} onClick={() => selectTab("super-admin")} sx={{ width: { xs: "100%", sm: "auto" }, minHeight: 44, flexShrink: 0 }}>Open Super Admin</Button>
+          </Stack>
+        </CardContent>
+      </Card>}
       <Card sx={{ maxWidth: 760 }}><CardContent sx={{ p: { xs: 2, sm: 3 }}}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ xs: "flex-start", sm: "center" }}>
           <Avatar src={profileAvatar || undefined} sx={{ width: 76, height: 76, bgcolor: "#242424", color: "#FFFFFF", border: "1px solid #3B3B3B", fontSize: 26, fontWeight: 750 }}>{getAdminInitial({ ...user, display_name: profileName })}</Avatar>
@@ -927,7 +939,7 @@ function AdminPortal() {
   const drawerContent = <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
     <Box className="admin-drawer-brand"><Box component="img" className="admin-brand-mark" src="/logo-mark.png" alt="FigoAI logo" /><Box><Typography fontWeight={750}>FigoAI</Typography><Typography variant="caption" color="text.secondary">Administration</Typography></Box></Box>
     <Divider />
-    <Box className="admin-drawer-nav" sx={{ overflowY: "auto", flex: "1 1 auto", minHeight: 0, py: 1.5 }}>{["Workspace", ...(isSuperAdmin ? ["Super admin"] : [])].map((group) => <Box key={group} sx={{ mb: 1.4 }}><Typography className="admin-nav-group">{group}</Typography><List dense disablePadding>{navItems.filter((item) => item.group === group).map((item) => <ListItemButton key={item.id} selected={tab === item.id} onClick={() => selectTab(item.id)} sx={{ mx: 1.1, borderRadius: 999, minHeight: 44, mb: 0.25 }}><ListItemIcon sx={{ minWidth: 38, color: tab === item.id ? "primary.main" : "text.secondary" }}><MaterialIcon name={item.icon} size={21} filled={tab === item.id} /></ListItemIcon><ListItemText primary={<Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}><Box component="span">{item.label}</Box>{item.id === "support" && unreadSupportCount > 0 && <Chip size="small" color="error" label={unreadSupportCount > 99 ? "99+" : unreadSupportCount} sx={{ height: 20, minWidth: 22, fontSize: 10.5, fontWeight: 800 }} />}</Stack>} primaryTypographyProps={{ fontSize: 13.5, fontWeight: tab === item.id ? 700 : 550 }} /></ListItemButton>)}</List></Box>)}</Box>
+    <Box className="admin-drawer-nav" sx={{ overflowY: "auto", flex: "1 1 auto", minHeight: 0, py: 1.5 }}>{["Workspace"].map((group) => <Box key={group} sx={{ mb: 1.4 }}><Typography className="admin-nav-group">{group}</Typography><List dense disablePadding>{navItems.filter((item) => item.group === group && !item.hidden).map((item) => <ListItemButton key={item.id} selected={tab === item.id} onClick={() => selectTab(item.id)} sx={{ mx: 1.1, borderRadius: 999, minHeight: 44, mb: 0.25 }}><ListItemIcon sx={{ minWidth: 38, color: tab === item.id ? "primary.main" : "text.secondary" }}><MaterialIcon name={item.icon} size={21} filled={tab === item.id} /></ListItemIcon><ListItemText primary={<Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}><Box component="span">{item.label}</Box>{item.id === "support" && unreadSupportCount > 0 && <Chip size="small" color="error" label={unreadSupportCount > 99 ? "99+" : unreadSupportCount} sx={{ height: 20, minWidth: 22, fontSize: 10.5, fontWeight: 800 }} />}</Stack>} primaryTypographyProps={{ fontSize: 13.5, fontWeight: tab === item.id ? 700 : 550 }} /></ListItemButton>)}</List></Box>)}</Box>
     <Divider /><Box sx={{ p: 1.6 }}><Stack direction="row" alignItems="center" spacing={1.2}><Avatar src={user.avatar_url || undefined} sx={{ width: 36, height: 36, bgcolor: "#242424", color: "#FFFFFF", border: "1px solid #3B3B3B", fontSize: 14, fontWeight: 750 }}>{getAdminInitial(user)}</Avatar><Box sx={{ flex: 1, minWidth: 0 }}><Typography fontWeight={650} fontSize={12.5} noWrap>{user.display_name || user.username}</Typography><Stack direction="row" spacing={0.5} alignItems="center"><MaterialIcon name={isSuperAdmin ? "verified_user" : "admin_panel_settings"} size={13} /><Typography color="text.secondary" fontSize={11} noWrap>{isSuperAdmin ? "Super Admin" : "Admin"}</Typography></Stack></Box><Tooltip title="Sign out"><IconButton size="small" onClick={handleLogout}><MaterialIcon name="logout" size={19} /></IconButton></Tooltip></Stack></Box>
   </Box>;
 
