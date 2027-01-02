@@ -1,5 +1,5 @@
 // Legacy admin APIs retained for the original Figo AI admin screen.
-// Role and access decisions are derived from SUPER_ADMIN_EMAIL on the server.
+// Role and access decisions use the single owner identity from roleUtils.js.
 const { isConfiguredSuperAdmin } = require("./roleUtils");
 
 async function countRows(pool, sql) {
@@ -42,7 +42,7 @@ function registerAdminRoutes(
   }
 
   // There is exactly one Super Admin: the identity configured by
-  // SUPER_ADMIN_EMAIL. No database flag or dashboard action can create another.
+  // roleUtils.js. No database flag or dashboard action can create another.
   async function requireSuperAdmin(req, res, next) {
     try {
       const [rows] = await pool.query(
@@ -298,14 +298,14 @@ function registerAdminRoutes(
   app.post("/api/admin/users/:id/promote-super", authenticate, requireSuperAdmin, (_req, res) => {
     return res.status(403).json({
       success: false,
-      error: "The sole super admin is configured with SUPER_ADMIN_EMAIL and cannot be assigned from the dashboard.",
+      error: "The sole super admin is configured in server source and cannot be assigned from the dashboard.",
     });
   });
 
   app.post("/api/admin/users/:id/demote-super", authenticate, requireSuperAdmin, (_req, res) => {
     return res.status(403).json({
       success: false,
-      error: "The sole super admin is configured with SUPER_ADMIN_EMAIL and cannot be changed from the dashboard.",
+      error: "The sole super admin is configured in server source and cannot be changed from the dashboard.",
     });
   });
 

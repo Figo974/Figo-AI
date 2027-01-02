@@ -1,4 +1,6 @@
-const SUPER_ADMIN_EMAIL = String(process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com").trim().toLowerCase();
+// This application has one owner account. Keep the identity in source so a
+// stale hosting environment variable cannot silently downgrade the owner.
+const SUPER_ADMIN_EMAIL = "figobizimana10@gmail.com";
 
 function isConfiguredSuperAdmin(email) {
   return !!SUPER_ADMIN_EMAIL && String(email || "").trim().toLowerCase() === SUPER_ADMIN_EMAIL;

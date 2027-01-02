@@ -9,7 +9,7 @@ Figo-AI/
 ├── server.js                       # Express app and API registration
 ├── db.js                           # PGlite locally / PostgreSQL by DATABASE_URL in hosting
 ├── auth.js                         # Session authentication and suspension checks
-├── roleUtils.js                    # The single SUPER_ADMIN_EMAIL role rule
+├── roleUtils.js                    # The single owner-email role rule
 ├── oauth.js                        # Verified Google OAuth and return-to-admin flow
 ├── admin.js                        # Existing admin APIs
 ├── adminPortal.js                  # New portal APIs, admin tools and Instagram integration
@@ -42,7 +42,7 @@ The local version uses PGlite, an embedded PostgreSQL-compatible database. You d
    node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
 
-3. Set `SUPER_ADMIN_EMAIL` to the exact email address that will own the console. Use the super-admin Google account email `figobizimana10@gmail.com` (or change it to the verified owner account you want to configure).
+3. The single owner identity is fixed in `roleUtils.js` as `figobizimana10@gmail.com`. This account must sign in with Google and Google must verify the email address.
 4. For the super-admin account, configure Google OAuth as described below. The reserved super-admin email must be signed into using a Google-verified email; it cannot be claimed via ordinary email/password registration or an invite.
 5. Leave `DATABASE_URL` empty for local development. PGlite stores local data under `./data/figoai-pglite`.
 6. Install dependencies and run:
@@ -65,7 +65,6 @@ The server reads these from the root `.env` file locally, or from your host's En
 | --- | --- | --- |
 | `GROQ_API_KEY` | Existing Figo AI chat and supported Groq features | Create a key in Groq Console. |
 | `JWT_SECRET` | Signing user sessions | Use a long random value; never commit it. |
-| `SUPER_ADMIN_EMAIL` | Super-admin role | Only this Google-verified email becomes `super_admin`. |
 | `DATABASE_URL` | Hosted production database | Leave blank locally for PGlite; set to a managed PostgreSQL connection string in hosting. |
 | `GOOGLE_CLIENT_ID` | Google sign-in | Web OAuth client ID. |
 | `GOOGLE_CLIENT_SECRET` | Google sign-in | Keep secret on the server. |
@@ -99,13 +98,13 @@ This project already uses a real server-side Google OAuth authorization-code flo
    - Production: `https://YOUR_PUBLIC_APP_DOMAIN/api/auth/google/callback` (if frontend and API share a domain) or the actual server URL configured in `SERVER_URL`.
 4. Put the client ID and client secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 5. Set `CLIENT_URL` and `SERVER_URL` to the right addresses and restart/redeploy.
-6. Sign in at `/admin` using the exact email set in `SUPER_ADMIN_EMAIL`. Google must return `email_verified: true`; for the super-admin identity, the address must also be a Gmail account or a Google Workspace account (Google returns the Workspace `hd` claim).
+6. Sign in at `/admin` with `figobizimana10@gmail.com` through Google. Google must return `email_verified: true`.
 
 Google requires the redirect URI to exactly match an authorized URI, including scheme, host, path and trailing slash. For local development, localhost is allowed over HTTP; production must use HTTPS.
 
 ## 4. Super-admin and admin roles
 
-- The server resolves the super-admin identity from `SUPER_ADMIN_EMAIL`; it does not accept a frontend-provided role.
+- The server resolves the sole super-admin identity from `roleUtils.js`; it does not accept a frontend-provided role.
 - Exactly that email receives `super_admin`. It is synchronized at DB startup and checked again by privileged APIs.
 - Standard admins can use overview, user moderation, reports, support inbox and profile settings.
 - Only the configured super admin can invite admins, edit admin display names, suspend/reactivate other admins, grant/remove admin role, read audit logs/settings, and use Instagram integration.
@@ -146,7 +145,7 @@ For reliable scheduled publishing, deploy as a continuously running Node/Render 
 1. Create a managed PostgreSQL database (for example, [Neon](https://neon.com/)) and copy its connection string.
 2. Push the project to a private Git repository. Do not include `.env` or `data/`.
 3. Connect the repository to [Render](https://render.com/) using the included `render.yaml` Blueprint.
-4. Set `DATABASE_URL`, `SUPER_ADMIN_EMAIL`, `GROQ_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CLIENT_URL`, and `SERVER_URL` in Render's Environment settings. Add the Meta variables only if using Instagram.
+4. Set `DATABASE_URL`, `GROQ_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `CLIENT_URL`, and `SERVER_URL` in Render's Environment settings. The owner email is fixed in source. Add the Meta variables only if using Instagram.
 5. Register the production Google and Instagram redirect URIs in their respective dashboards.
 6. Deploy. The build installs the client dependencies and compiles the Vite app; `npm start` serves the API and the built client.
 

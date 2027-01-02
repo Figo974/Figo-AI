@@ -3,11 +3,11 @@
 This update keeps the existing secure server-side role model and extends the console shown in the supplied reference video.
 
 ## Roles
-- `super_admin` is resolved on the server from `SUPER_ADMIN_EMAIL`. The default configured address in this project is `figobizimana10@gmail.com`.
+- `super_admin` is resolved on the server from the single owner address fixed in `roleUtils.js`: `figobizimana10@gmail.com`.
 - `admin` accounts are created by invitation or granted by the super admin. Admins can work with user moderation, reports, and support inbox; super-admin-only role and system controls remain restricted.
 - Regular users and guests cannot open the administration console.
 
-If a hosting provider already has a `SUPER_ADMIN_EMAIL` environment variable set, that value overrides the code default. Set it to `figobizimana10@gmail.com` in the host's environment settings, then redeploy. The super-admin account must use the verified Google sign-in flow enforced by the existing authentication code.
+The super-admin identity is fixed in source so hosting environment overrides cannot change the owner account. The account must use the verified Google sign-in flow enforced by the existing authentication code. Redeploy the latest commit after changing the owner identity in `roleUtils.js`.
 
 ## Console features
 - Dark, near-black administration interface with responsive drawer/navigation and layouts for desktop, tablet, and mobile.

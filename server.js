@@ -699,7 +699,7 @@ app.patch("/api/auth/email", authenticate, async (req, res) => {
     }
 
     if (isConfiguredSuperAdmin(currentEmail) && !isConfiguredSuperAdmin(normalizedEmail)) {
-      return res.status(403).json({ success: false, error: "The configured super-admin email cannot be changed here. Update SUPER_ADMIN_EMAIL on the server instead." });
+      return res.status(403).json({ success: false, error: "The configured super-admin email cannot be changed here. Update the owner email in roleUtils.js instead." });
     }
     await pool.query("UPDATE users SET email = ? WHERE id = ?", [normalizedEmail, req.user.id]);
     await applyUserRoles(pool, req.user.id, normalizedEmail);

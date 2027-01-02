@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const axios = require("axios");
-const { isConfiguredSuperAdmin, getUserRoles, applyUserRoles } = require("./roleUtils");
+const { SUPER_ADMIN_EMAIL, isConfiguredSuperAdmin, getUserRoles, applyUserRoles } = require("./roleUtils");
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_RE = /^[a-zA-Z0-9._-]{3,32}$/;
@@ -202,7 +202,7 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
   app.get("/api/admin/portal/overview", authenticate, requireAdmin, async (req, res) => {
     try {
       res.setHeader("Cache-Control", "no-store, max-age=0");
-      const superAdminEmail = String(process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com").trim();
+      const superAdminEmail = SUPER_ADMIN_EMAIL;
       const [[users], [totalAdmins], [activeUsers], [activeAdmins], [sessions], [accounts], [reports], [tickets]] = await Promise.all([
         pool.query("SELECT COUNT(DISTINCT id)::int AS count FROM users"),
         pool.query("SELECT COUNT(DISTINCT id)::int AS count FROM users WHERE COALESCE(is_admin, FALSE) = TRUE OR COALESCE(is_super_admin, FALSE) = TRUE OR LOWER(BTRIM(email)) = LOWER(BTRIM(?))", [superAdminEmail]),
@@ -276,7 +276,7 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
         SELECT u.id, u.username, u.email, u.display_name, u.created_at, u.is_admin, u.is_suspended,
           (SELECT COUNT(*)::int FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.created_at >= NOW() - INTERVAL '7 days') AS active_sessions
         FROM users u WHERE COALESCE(u.is_admin, FALSE) = TRUE OR COALESCE(u.is_super_admin, FALSE) = TRUE OR LOWER(BTRIM(u.email)) = LOWER(BTRIM(?)) ORDER BY u.created_at DESC
-      `, [process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com"]);
+      `, [SUPER_ADMIN_EMAIL]);
       const [invites] = await pool.query("SELECT id, email, status, created_at, expires_at FROM admin_invites WHERE status = 'pending' AND expires_at > NOW() ORDER BY created_at DESC");
       return res.json({ success: true, admins: users.map(publicUser), invites });
     } catch (error) {
@@ -617,7 +617,7 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
     return res.json({
       success: true,
       settings: {
-        superAdminEmail: process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com",
+        superAdminEmail: SUPER_ADMIN_EMAIL,
         environment: process.env.NODE_ENV || "development",
         port: process.env.PORT || "3000",
         databaseMode,
