@@ -1,7 +1,6 @@
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const { pool } = require("./db");
-const { isConfiguredSuperAdmin } = require("./roleUtils");
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
@@ -61,17 +60,13 @@ async function authenticate(req, res, next) {
     }
 
     if (!payload.guest) {
-      const [accountRows] = await pool.query("SELECT email, google_id, is_suspended FROM users WHERE id = ?", [payload.sub]);
+      const [accountRows] = await pool.query("SELECT is_suspended FROM users WHERE id = ?", [payload.sub]);
       if (!accountRows.length) {
         return res.status(401).json({ success: false, error: "User no longer exists" });
       }
       if (accountRows[0].is_suspended) {
         return res.status(403).json({ success: false, error: "This account has been suspended. Contact FigoAI support." });
       }
-      if (isConfiguredSuperAdmin(accountRows[0].email) && (!accountRows[0].google_id || !["google", "passkey"].includes(payload.authMethod))) {
-        return res.status(403).json({ success: false, error: "The configured super-admin account must use verified Google sign-in or a passkey enrolled after Google verification." });
-      }
-
       // Persist real account activity while limiting this write to once per
       // minute per user, even when the client makes several API calls at once.
       try {

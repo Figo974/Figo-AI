@@ -4,7 +4,7 @@
 
 - The main sign-in panel is now compact and follows a Material 3-inspired visual style. It uses the Material Symbols Rounded font already loaded by the client.
 - Standard users can sign in with an email address and password, create an account, request a password-reset email, and set a new password from a reset link. Google sign-in and guest access remain available.
-- The configured super-admin login policy is unchanged: the configured super-admin account must use its verified Google sign-in flow.
+- The super-admin owner can sign in with its existing password, Google OAuth, or an enrolled passkey; password registration and admin invites cannot claim the owner email.
 - Guest sessions can still chat, but guest conversations are not written to local Recents, are not synchronized to the server, and cannot be searched as saved history. Sign in to save future conversations.
 - The user workspace and `/admin` console have refreshed Material 3-inspired surfaces, controls, focus states, and responsive styling.
 - The assistant's system guidance now covers a broader range of learning and problem-solving topics and adjusts answer depth to the user's request.

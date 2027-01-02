@@ -7,7 +7,7 @@ This update keeps the existing secure server-side role model and extends the con
 - `admin` accounts are created by invitation or granted by the super admin. Admins can work with user moderation, reports, and support inbox; super-admin-only role and system controls remain restricted.
 - Regular users and guests cannot open the administration console.
 
-The super-admin identity is fixed in source so hosting environment overrides cannot change the owner account. The account must use the verified Google sign-in flow enforced by the existing authentication code. Redeploy the latest commit after changing the owner identity in `roleUtils.js`.
+The super-admin identity is fixed in source so hosting environment overrides cannot change the owner account. The owner can sign in with its existing password, Google OAuth, or an enrolled passkey. Password registration and admin invitations cannot claim the owner email. Redeploy the latest commit after changing the owner identity in `roleUtils.js`.
 
 ## Console features
 - Dark, near-black administration interface with responsive drawer/navigation and layouts for desktop, tablet, and mobile.

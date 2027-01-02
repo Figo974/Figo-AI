@@ -491,7 +491,7 @@ app.post("/api/auth/register", async (req, res) => {
 
     const normalizedEmail = email.trim().toLowerCase();
     if (isConfiguredSuperAdmin(normalizedEmail)) {
-      return res.status(403).json({ success: false, error: "This email is reserved for the super admin. Sign in with its verified Google account instead." });
+      return res.status(403).json({ success: false, error: "This email is reserved for the existing super-admin account and cannot be registered again." });
     }
 
     const [existing] = await pool.query(
@@ -543,9 +543,6 @@ app.post("/api/auth/login", async (req, res) => {
     if (row.is_suspended) {
       return res.status(403).json({ success: false, error: "This account has been suspended. Contact FigoAI support." });
     }
-    if (isConfiguredSuperAdmin(row.email)) {
-      return res.status(403).json({ success: false, error: "The configured super-admin account must sign in with verified Google OAuth." });
-    }
     const roles = await applyUserRoles(pool, row.id, row.email);
     if (row.advanced_security_enrolled) {
       return res.status(403).json({
@@ -588,9 +585,6 @@ app.get("/api/auth/me", authenticate, async (req, res) => {
     }
     if (row.is_suspended) {
       return res.status(403).json({ success: false, error: "This account has been suspended. Contact FigoAI support." });
-    }
-    if (isConfiguredSuperAdmin(row.email) && !row.google_id) {
-      return res.status(403).json({ success: false, error: "The configured super-admin account must sign in with its verified Google account." });
     }
     const roles = await applyUserRoles(pool, row.id, row.email);
     return res.json({

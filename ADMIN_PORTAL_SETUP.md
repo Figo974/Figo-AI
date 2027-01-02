@@ -42,8 +42,8 @@ The local version uses PGlite, an embedded PostgreSQL-compatible database. You d
    node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
    ```
 
-3. The single owner identity is fixed in `roleUtils.js` as `figobizimana10@gmail.com`. This account must sign in with Google and Google must verify the email address.
-4. For the super-admin account, configure Google OAuth as described below. The reserved super-admin email must be signed into using a Google-verified email; it cannot be claimed via ordinary email/password registration or an invite.
+3. The single owner identity is fixed in `roleUtils.js` as `figobizimana10@gmail.com`. It can use its existing password, Google OAuth, or an enrolled passkey.
+4. The owner email cannot be claimed through ordinary registration or an admin invite. Configure Google OAuth only if you want Google to remain an available sign-in method.
 5. Leave `DATABASE_URL` empty for local development. PGlite stores local data under `./data/figoai-pglite`.
 6. Install dependencies and run:
 
@@ -98,7 +98,7 @@ This project already uses a real server-side Google OAuth authorization-code flo
    - Production: `https://YOUR_PUBLIC_APP_DOMAIN/api/auth/google/callback` (if frontend and API share a domain) or the actual server URL configured in `SERVER_URL`.
 4. Put the client ID and client secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 5. Set `CLIENT_URL` and `SERVER_URL` to the right addresses and restart/redeploy.
-6. Sign in at `/admin` with `figobizimana10@gmail.com` through Google. Google must return `email_verified: true`.
+6. Sign in at `/admin` with `figobizimana10@gmail.com` and its existing password, Google account, or enrolled passkey. Google must verify the email when Google sign-in is used.
 
 Google requires the redirect URI to exactly match an authorized URI, including scheme, host, path and trailing slash. For local development, localhost is allowed over HTTP; production must use HTTPS.
 
@@ -108,7 +108,7 @@ Google requires the redirect URI to exactly match an authorized URI, including s
 - Exactly that email receives `super_admin`. It is synchronized at DB startup and checked again by privileged APIs.
 - Standard admins can use overview, user moderation, reports, support inbox and profile settings.
 - Only the configured super admin can invite admins, edit admin display names, suspend/reactivate other admins, grant/remove admin role, read audit logs/settings, and use Instagram integration.
-- The configured super-admin role cannot be assigned by an invite or dashboard action. The super-admin identity is protected from email changes, suspension and deletion; its first sign-in must use a verified Gmail or Google Workspace identity.
+- The configured super-admin role cannot be assigned by an invite or dashboard action. The super-admin identity is protected from email changes, suspension and deletion. Password sign-in is available when the owner account has a password; use **Settings → Security** to add one while signed in if needed.
 - Backend endpoints repeat role checks, so hiding a menu item is not the security boundary.
 
 ## 5. Instagram Graph API setup (optional)
