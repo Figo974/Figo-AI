@@ -593,3 +593,26 @@
 .admin-app-shell .admin-page-content{min-width:0;overflow-x:hidden}
 @media(max-width:700px){.admin-app-shell .admin-table-card{height: min(68vh,590px)!important;min-height:390px!important}.admin-app-shell .MuiDataGrid-columnHeader,.admin-app-shell .MuiDataGrid-cell{padding-left:9px!important;padding-right:9px!important}.admin-app-shell .admin-page-content{padding-bottom:24px}.admin-app-shell .admin-welcome__greeting{font-size:clamp(20px,5vw,27px);line-height:1.25}}
 @media(max-width:420px){.admin-app-shell .MuiToolbar-root{gap:5px!important}.admin-app-shell .admin-table-card{min-height:360px!important}.admin-app-shell .MuiDataGrid-columnHeaderTitle{font-size:11px}}
+
+.admin-approval-page{min-width:0;max-width:100%}
+.admin-approval-page>.MuiAlert-root{margin-bottom:14px;overflow-wrap:anywhere;transition:background-color .18s,border-color .18s}
+.admin-approval-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0;min-width:0}
+.admin-approval-section{min-width:0;max-width:100%;overflow:hidden}
+.admin-approval-section .MuiCardContent-root{min-width:0}
+.admin-approval-section__heading{min-width:0;margin-bottom:8px}
+.admin-approval-list{display:flex;flex-direction:column;min-width:0}
+.admin-approval-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-width:0;padding:14px 0;border-top:1px solid #292929;transition:background-color .16s ease}
+.admin-approval-row:hover{background:rgba(103,80,164,.045)}
+.admin-approval-row__details{flex:1 1 auto;min-width:0}
+.admin-approval-email,.admin-approval-message{overflow-wrap:anywhere;word-break:break-word}
+.admin-approval-message{margin-top:8px!important;color:#D4D4D8;font-size:13px!important;line-height:1.5!important;white-space:pre-wrap}
+.admin-approval-date{margin-top:5px!important;color:#A1A1AA;font-size:11.5px!important;overflow-wrap:anywhere}
+.admin-approval-empty{display:block;padding:14px 0 4px;color:#A1A1AA;font-size:13px}
+.admin-approval-actions{flex:0 0 auto;min-width:126px}
+.admin-approval-page .MuiButton-root{min-height:42px;transition:transform .16s ease,background-color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.admin-approval-page .MuiButton-root:hover{transform:translateY(-1px)}
+.admin-approval-page .MuiChip-root{transition:background-color .18s ease,color .18s ease}
+.admin-approval-warning{border-radius:14px!important}
+@media(max-width:900px){.admin-approval-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.admin-approval-section .MuiCardContent-root{padding:16px}.admin-approval-row{flex-direction:column;align-items:stretch;gap:10px}.admin-approval-actions{width:100%;min-width:0}.admin-approval-actions .MuiButton-root,.admin-approval-single-action{flex:1 1 0;min-width:0;overflow-wrap:anywhere}.admin-approval-page .MuiButton-root{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){.admin-approval-page .MuiButton-root,.admin-approval-page .MuiChip-root,.admin-approval-row,.admin-approval-warning{transition:none}}

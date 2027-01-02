@@ -6,7 +6,7 @@ import {
   enrollAdvancedSecurity, unenrollAdvancedSecurity,
   sendFamilyInvite, listFamily, cancelFamilyInvite, removeFamilyLink,
   updateUsername, updateDisplayName, updateAvatar, updateEmail, deleteAccount,
-  listChats, syncChats, deleteServerChat, clearServerChats, getToken,
+  listChats, syncChats, deleteServerChat, clearServerChats, getToken, requestAdminAccess,
 } from "./api.js";
 import { startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
 import { Icons } from "./icons.jsx";
@@ -268,12 +268,25 @@ function AddPasswordForm({ onAdded }) {
 // ChatGPT-style account switcher: the current account's header, any other
 // accounts signed in on this browser (click to switch without logging out
 // of the current one), then the usual Profile/Settings/Add account/Log out.
-function UserMenu({ user, accounts, onSwitchAccount, onProfile, onSettings, onAddAccount, onAdmin, onLogout, rail }) {
+function getProfilePhotoUrl(profile) {
+  if (!profile || profile.isGuest) return "";
+  const photo = String(profile.avatarUrl || "").trim();
+  if (!photo) return "";
+  if (/^data:image\/(?:png|jpe?g|gif|webp|avif);base64,/i.test(photo)) return photo;
+  try {
+    const parsed = new URL(photo, window.location.origin);
+    return ["https:", "http:"].includes(parsed.protocol) ? parsed.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function UserMenu({ user, accounts, onSwitchAccount, onProfile, onSettings, onAddAccount, onAdmin, onRequestAdmin, onLogout, rail }) {
   const otherAccounts = (accounts || []).filter(a => a.user?.id !== user.id);
 
   const avatarFor = (u) => (
     <div className="sidebar__user-avatar" style={{background:getAvatarColor(u.displayName||u.username)}}>
-      {u.avatarUrl ? <img src={u.avatarUrl} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover'}}/> : <span className="avatar-initial">{getAvatarInitial(u.displayName||u.username)}</span>}
+      {u.isGuest ? <Icons.User size={17}/> : (getProfilePhotoUrl(u) ? <img src={getProfilePhotoUrl(u)} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover'}}/> : <span className="avatar-initial">{getAvatarInitial(u.displayName||u.username)}</span>)}
     </div>
   );
 
@@ -304,6 +317,7 @@ function UserMenu({ user, accounts, onSwitchAccount, onProfile, onSettings, onAd
       <button onClick={onProfile}><Icons.User size={16}/> Profile</button>
       <button onClick={onSettings}><Icons.Settings size={16}/> Settings</button>
       {user.isAdmin && <button onClick={onAdmin}><Icons.Shield size={16}/> {user.isSuperAdmin ? "Super Admin console" : "Admin dashboard"}</button>}
+      {!user.isGuest && !user.isAdmin && !user.isSuperAdmin && <button onClick={onRequestAdmin}><Icons.Shield size={16}/> Request admin access</button>}
       <button onClick={onAddAccount}><Icons.Plus size={16}/> {user?.isGuest ? "Log in for better answers" : "Add account"}</button>
       <div className="user-menu__divider"></div>
       <button className="user-menu__logout" onClick={onLogout}><Icons.Logout size={16}/> Log out</button>
@@ -2415,6 +2429,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   const [sidebarOpen, setSidebarOpen] = useState(() => typeof window === 'undefined' || window.innerWidth > 768);
   const [showEmoji, setShowEmoji] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [brainPanelOpen, setBrainPanelOpen] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('openSettings') === '1') {
@@ -2449,6 +2464,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [recentsCollapsed, setRecentsCollapsed] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [adminRequestToast, setAdminRequestToast] = useState(null);
   const [voiceError, setVoiceError] = useState("");
   const [voiceHint, setVoiceHint] = useState("");
   const [openChatMenuId, setOpenChatMenuId] = useState(null);
@@ -2464,6 +2480,28 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
   const fileInputRef = useRef(null);
   const userMenuRef = useRef(null);
   const railUserMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!brainPanelOpen) return;
+    const closeOnOutsideClick = (event) => {
+      if (!event.target.closest(".brain-mode-wrap")) setBrainPanelOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setBrainPanelOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [brainPanelOpen]);
+
+  useEffect(() => {
+    if (!adminRequestToast) return undefined;
+    const timer = window.setTimeout(() => setAdminRequestToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [adminRequestToast]);
 
   useEffect(() => {
     if (!showUserMenu) return;
@@ -2980,6 +3018,23 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
 
   const handleLogout = () => { onLogout(); };
 
+  const handleRequestAdminAccess = async () => {
+    const message = window.prompt("Why would you like admin access? (Optional)", "");
+    if (message === null) return;
+    try {
+      const result = await requestAdminAccess(message);
+      setAdminRequestToast({ type: "success", text: result.alreadyPending ? "Your admin access request is already pending." : "Your admin access request was sent." });
+    } catch (error) {
+      setAdminRequestToast({ type: "error", text: error.message || "Could not send your admin access request." });
+    }
+  };
+
+  const toggleBrainMode = () => {
+    const next = !settings.smartMode;
+    setSettings(current => ({ ...current, smartMode: next }));
+    setBrainPanelOpen(next);
+  };
+
   const composerPlaceholder = connectionStatus === 'online'
     ? 'Ask anything'
     : connectionStatus === 'connecting'
@@ -3039,7 +3094,22 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
             {settings.dictationEnabled !== false && (
               <button type="button" className={`input-btn voice-btn ${isListening?'listening':''}`} onClick={toggleVoice} disabled={composerDisabled} title="Dictate"><Icons.Mic/></button>
             )}
-            <button type="button" className={`input-btn ${settings.smartMode?'active':''}`} onClick={()=>setSettings(s=>({...s, smartMode:!s.smartMode}))} title={settings.smartMode ? "Higher intelligence on — using more reasoning" : "Higher intelligence — use more reasoning for this chat"}><Icons.Brain/></button>
+            <div className="brain-mode-wrap">
+              <button
+                type="button"
+                className={`input-btn brain-mode-button ${settings.smartMode ? "active" : ""}`}
+                onClick={toggleBrainMode}
+                title={settings.smartMode ? "Higher intelligence on — using more reasoning" : "Higher intelligence — use more reasoning for this chat"}
+                aria-label="Higher intelligence"
+                aria-pressed={!!settings.smartMode}
+                aria-expanded={brainPanelOpen}
+                aria-controls="brain-mode-panel"
+              ><Icons.Brain/></button>
+              <div id="brain-mode-panel" className={`brain-mode-panel ${brainPanelOpen ? "is-open" : ""}`} role="dialog" aria-label="Higher intelligence settings" aria-hidden={!brainPanelOpen}>
+                <div className="brain-mode-panel__heading"><span className="brain-mode-panel__icon"><Icons.Brain size={17}/></span><div><strong>Higher intelligence</strong><span>{settings.smartMode ? "On for this chat" : "Off"}</span></div><button type="button" onClick={() => setBrainPanelOpen(false)} aria-label="Close brain panel"><Icons.X size={15}/></button></div>
+                <p>Use more reasoning for careful answers to complex questions. Replies may take longer.</p>
+              </div>
+            </div>
             <button type="submit" className="send-btn" disabled={composerDisabled||!input.trim()}><Icons.Send/></button>
           </div>
         </div>
@@ -3063,6 +3133,10 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
       style={{'--accent': settings.accentColor || DEFAULT_ACCENT}}
     >
       <DragDropOverlay onFiles={processFiles} />
+      {adminRequestToast && <div className={`top-toast ${adminRequestToast.type === "error" ? "top-toast--error" : ""}`} role="status">
+        {adminRequestToast.type === "error" ? <Icons.AlertTriangle size={16} /> : <Icons.Check size={16} />}
+        {adminRequestToast.text}
+      </div>}
 
       {sidebarOpen && <div className="sidebar-backdrop" onClick={()=>setSidebarOpen(false)} />}
 
@@ -3083,7 +3157,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
             >
               {user.isGuest ? <Icons.User size={18}/> : (
                 <div className="sidebar__user-avatar" style={{background:getAvatarColor(user.displayName||user.username)}}>
-                  {user.avatarUrl ? <img src={user.avatarUrl} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover'}}/> : <span className="avatar-initial">{getAvatarInitial(user.displayName||user.username)}</span>}
+                  {getProfilePhotoUrl(user) ? <img src={getProfilePhotoUrl(user)} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover'}}/> : <span className="avatar-initial">{getAvatarInitial(user.displayName||user.username)}</span>}
                 </div>
               )}
             </button>
@@ -3097,6 +3171,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
                 onSettings={()=>{setShowSettings(true);setShowUserMenu(false);}}
                 onAddAccount={()=>{setShowUserMenu(false); onAddAccount();}}
                 onAdmin={()=>{setShowUserMenu(false); window.location.href='/admin';}}
+                onRequestAdmin={()=>{setShowUserMenu(false); handleRequestAdminAccess();}}
                 onLogout={handleLogout}
               />
             )}
@@ -3181,7 +3256,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
           ) : (
             <button className="sidebar__user" onClick={()=>setShowUserMenu(v=>!v)}>
               <div className="sidebar__user-avatar" style={{background:getAvatarColor(user.displayName||user.username)}}>
-                {user.avatarUrl ? <img src={user.avatarUrl} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover'}}/> : <span className="avatar-initial">{getAvatarInitial(user.displayName||user.username)}</span>}
+                {getProfilePhotoUrl(user) ? <img src={getProfilePhotoUrl(user)} alt="" style={{width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover'}}/> : <span className="avatar-initial">{getAvatarInitial(user.displayName||user.username)}</span>}
               </div>
               <span>{user.displayName||user.username}</span>
             </button>
@@ -3195,6 +3270,7 @@ export default function App({ user, accounts, onLogout, onUpdateUser, onAddAccou
               onSettings={()=>{setShowSettings(true);setShowUserMenu(false);}}
               onAddAccount={()=>{setShowUserMenu(false); onAddAccount();}}
               onAdmin={()=>{setShowUserMenu(false); window.location.href='/admin';}}
+              onRequestAdmin={()=>{setShowUserMenu(false); handleRequestAdminAccess();}}
               onLogout={handleLogout}
             />
           )}

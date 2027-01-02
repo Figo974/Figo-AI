@@ -201,15 +201,23 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
 
   app.get("/api/admin/portal/overview", authenticate, requireAdmin, async (req, res) => {
     try {
-      const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com";
+      res.setHeader("Cache-Control", "no-store, max-age=0");
+      const superAdminEmail = String(process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com").trim();
       const [[users], [totalAdmins], [activeUsers], [activeAdmins], [sessions], [accounts], [reports], [tickets]] = await Promise.all([
-        pool.query("SELECT COUNT(*)::int AS count FROM users"),
-        pool.query("SELECT COUNT(DISTINCT id)::int AS count FROM users WHERE is_admin = TRUE OR is_super_admin = TRUE OR LOWER(email) = LOWER(?)", [superAdminEmail]),
+        pool.query("SELECT COUNT(DISTINCT id)::int AS count FROM users"),
+        pool.query("SELECT COUNT(DISTINCT id)::int AS count FROM users WHERE COALESCE(is_admin, FALSE) = TRUE OR COALESCE(is_super_admin, FALSE) = TRUE OR LOWER(BTRIM(email)) = LOWER(BTRIM(?))", [superAdminEmail]),
         pool.query(`SELECT COUNT(*)::int AS count FROM users
-          WHERE last_active_at >= NOW() - INTERVAL '7 days' AND is_suspended = FALSE`),
+          WHERE COALESCE(is_suspended, FALSE) = FALSE AND (
+            last_active_at >= NOW() - INTERVAL '7 days' OR EXISTS (
+              SELECT 1 FROM sessions s WHERE s.user_id = users.id AND s.created_at >= NOW() - INTERVAL '7 days'
+            )
+          )`),
         pool.query(`SELECT COUNT(*)::int AS count FROM users
-          WHERE last_active_at >= NOW() - INTERVAL '7 days' AND is_suspended = FALSE
-            AND (is_admin = TRUE OR is_super_admin = TRUE OR LOWER(email) = LOWER(?))`, [superAdminEmail]),
+          WHERE COALESCE(is_suspended, FALSE) = FALSE
+            AND (last_active_at >= NOW() - INTERVAL '7 days' OR EXISTS (
+              SELECT 1 FROM sessions s WHERE s.user_id = users.id AND s.created_at >= NOW() - INTERVAL '7 days'
+            ))
+            AND (COALESCE(is_admin, FALSE) = TRUE OR COALESCE(is_super_admin, FALSE) = TRUE OR LOWER(BTRIM(email)) = LOWER(BTRIM(?)))`, [superAdminEmail]),
         pool.query("SELECT COUNT(*)::int AS count FROM sessions WHERE revoked_at IS NULL AND created_at >= NOW() - INTERVAL '7 days'"),
         pool.query("SELECT COUNT(*)::int AS count FROM social_accounts"),
         pool.query("SELECT COUNT(*)::int AS count FROM content_reports WHERE status IN ('open','reviewing')"),
@@ -267,13 +275,81 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
       const [users] = await pool.query(`
         SELECT u.id, u.username, u.email, u.display_name, u.created_at, u.is_admin, u.is_suspended,
           (SELECT COUNT(*)::int FROM sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.created_at >= NOW() - INTERVAL '7 days') AS active_sessions
-        FROM users u WHERE u.is_admin = TRUE OR LOWER(u.email) = LOWER(?) ORDER BY u.created_at DESC
+        FROM users u WHERE COALESCE(u.is_admin, FALSE) = TRUE OR COALESCE(u.is_super_admin, FALSE) = TRUE OR LOWER(BTRIM(u.email)) = LOWER(BTRIM(?)) ORDER BY u.created_at DESC
       `, [process.env.SUPER_ADMIN_EMAIL || "figobizimana10@gmail.com"]);
-      const [invites] = await pool.query("SELECT id, email, status, created_at, expires_at FROM admin_invites WHERE status = 'pending' ORDER BY created_at DESC");
+      const [invites] = await pool.query("SELECT id, email, status, created_at, expires_at FROM admin_invites WHERE status = 'pending' AND expires_at > NOW() ORDER BY created_at DESC");
       return res.json({ success: true, admins: users.map(publicUser), invites });
     } catch (error) {
       console.error("Admin list admins error:", error.message);
       return res.status(500).json({ success: false, error: "Could not load admin accounts." });
+    }
+  });
+
+  app.post("/api/admin/requests", authenticate, async (req, res) => {
+    if (req.user?.isGuest) return res.status(401).json({ success: false, error: "Sign in to request admin access." });
+    try {
+      const message = String(req.body?.message || "").trim().slice(0, 1000);
+      const [accountRows] = await pool.query("SELECT id, email, is_admin, is_super_admin FROM users WHERE id = ?", [req.user.id]);
+      const account = accountRows[0];
+      if (!account) return res.status(404).json({ success: false, error: "Account not found." });
+      if (getUserRoles(account).isAdmin) return res.status(409).json({ success: false, error: "This account already has admin access." });
+      const [pending] = await pool.query("SELECT id FROM admin_access_requests WHERE user_id = ? AND status = 'pending' ORDER BY created_at DESC LIMIT 1", [req.user.id]);
+      if (pending.length) return res.json({ success: true, alreadyPending: true, message: "Your request is already pending." });
+      await pool.query("INSERT INTO admin_access_requests (user_id, message) VALUES (?, ?)", [req.user.id, message]);
+      await writeAudit(pool, req, "admin.access.requested", "user", req.user.id, { message });
+      return res.status(201).json({ success: true, alreadyPending: false, message: "Admin access request sent." });
+    } catch (error) {
+      console.error("Admin access request error:", error.message);
+      return res.status(500).json({ success: false, error: "Could not send admin access request." });
+    }
+  });
+
+  app.get("/api/admin/portal/admin-requests", authenticate, requireAdmin, requireSuperAdmin, async (_req, res) => {
+    try {
+      const [requests] = await pool.query(`
+        SELECT r.id, r.user_id, r.message, r.status, r.created_at, u.username, u.email, u.display_name
+        FROM admin_access_requests r JOIN users u ON u.id = r.user_id
+        WHERE r.status = 'pending' ORDER BY r.created_at ASC
+      `);
+      return res.json({ success: true, requests });
+    } catch (error) {
+      console.error("Admin access requests list error:", error.message);
+      return res.status(500).json({ success: false, error: "Could not load admin access requests." });
+    }
+  });
+
+  app.patch("/api/admin/portal/admin-requests/:id", authenticate, requireAdmin, requireSuperAdmin, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const status = String(req.body?.status || "");
+      if (!Number.isInteger(id) || id < 1 || !["approved", "rejected"].includes(status)) {
+        return res.status(400).json({ success: false, error: "Choose approve or reject for a valid request." });
+      }
+      const [requests] = await pool.query("SELECT id, user_id, status FROM admin_access_requests WHERE id = ?", [id]);
+      const request = requests[0];
+      if (!request) return res.status(404).json({ success: false, error: "Admin access request not found." });
+      if (request.status !== "pending") return res.status(409).json({ success: false, error: "This request has already been reviewed." });
+      const [reviewed] = await pool.query("UPDATE admin_access_requests SET status = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ? AND status = 'pending'", [status, req.user.id, id]);
+      if (!reviewed.affectedRows) return res.status(409).json({ success: false, error: "This request has already been reviewed." });
+      if (status === "approved") await pool.query("UPDATE users SET is_admin = TRUE WHERE id = ?", [request.user_id]);
+      await writeAudit(pool, req, `admin.access.request.${status}`, "user", request.user_id, { requestId: id });
+      return res.json({ success: true, status });
+    } catch (error) {
+      console.error("Admin access request review error:", error.message);
+      return res.status(500).json({ success: false, error: "Could not review admin access request." });
+    }
+  });
+
+  app.delete("/api/admin/portal/admins/invites/:id", authenticate, requireAdmin, requireSuperAdmin, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const [result] = await pool.query("UPDATE admin_invites SET status = 'rejected' WHERE id = ? AND status = 'pending'", [id]);
+      if (!result.affectedRows) return res.status(404).json({ success: false, error: "Pending invitation not found." });
+      await writeAudit(pool, req, "admin.invite.revoked", "admin_invite", id, {});
+      return res.json({ success: true });
+    } catch (error) {
+      console.error("Admin invitation revoke error:", error.message);
+      return res.status(500).json({ success: false, error: "Could not revoke the invitation." });
     }
   });
 
@@ -307,7 +383,7 @@ function registerAdminPortalRoutes(app, { pool, authenticate, hashPassword, sign
         }
       }
       await writeAudit(pool, req, "admin.invite.created", "admin_invite", email, { emailed });
-      return res.status(201).json({ success: true, inviteUrl: emailed ? undefined : inviteUrl, emailed, message: emailed ? "Invitation email sent." : "Invitation created. Copy the invitation link and share it with the invited admin." });
+      return res.status(201).json({ success: true, inviteUrl, emailed, message: emailed ? "Invitation email sent." : "Invitation created. Copy the invitation link and share it with the invited admin." });
     } catch (error) {
       console.error("Admin invite error:", error.message);
       return res.status(500).json({ success: false, error: "Could not invite this admin." });

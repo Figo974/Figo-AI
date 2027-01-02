@@ -14,9 +14,23 @@ async function createGuestProfile() {
     throw new Error(data.error || "Could not start Figo AI. Please try again.");
   }
   setToken(data.token);
-  const guestProfile = { ...data.user, isGuest: true, displayName: "Guest" };
+  const guestProfile = createGuestUser(data.user);
+  localStorage.removeItem(USER_KEY);
   localStorage.setItem(USER_KEY, JSON.stringify(guestProfile));
   return guestProfile;
+}
+
+function createGuestUser(user) {
+  return {
+    id: user?.id,
+    username: "guest",
+    displayName: "Guest",
+    isGuest: true,
+    isAdmin: false,
+    isSuperAdmin: false,
+    role: "guest",
+    avatarUrl: "",
+  };
 }
 
 function readCachedProfile() {
@@ -28,14 +42,17 @@ function readCachedProfile() {
 }
 
 function buildProfile(authUser, cached) {
+  const sameAccount = cached && !cached.isGuest && (
+    (cached.id != null && authUser?.id != null && String(cached.id) === String(authUser.id)) ||
+    (cached.email && authUser?.email && String(cached.email).trim().toLowerCase() === String(authUser.email).trim().toLowerCase())
+  );
   return {
     ...authUser,
-    displayName: cached?.displayName || authUser.displayName || authUser.username,
-    bio: cached?.bio || "",
-    // authUser.avatarUrl is the server-persisted value (or an OAuth provider's
-    // photo, passed through on that login) — only fall back to a cached local
-    // value when the server has nothing at all.
-    avatarUrl: authUser.avatarUrl || cached?.avatarUrl || "",
+    displayName: authUser.displayName || (sameAccount ? cached.displayName : "") || authUser.username,
+    bio: sameAccount ? cached.bio || "" : "",
+    // The API is authoritative for photos. Cached names are only reused for
+    // the same account, so a previous user's avatar can never bleed through.
+    avatarUrl: authUser.avatarUrl || "",
   };
 }
 
@@ -139,12 +156,15 @@ export default function Router() {
       try {
         const { user: authUser } = await fetchCurrentUser();
         const fullUser = buildProfile(authUser, readCachedProfile());
+        localStorage.setItem(USER_KEY, JSON.stringify(fullUser));
         setUser(fullUser);
         if (!fullUser.isGuest) {
           setAccounts(upsertAccount(readAccounts(), token, fullUser));
         }
       } catch (err) {
         if (err.status === 401) {
+          const remaining = readAccounts().filter((account) => account.token !== token);
+          setAccounts(writeAccounts(remaining));
           setToken(null);
           localStorage.removeItem(USER_KEY);
           try {
@@ -153,10 +173,18 @@ export default function Router() {
             setOauthError(guestError.message || "Could not start Figo AI. Please try again.");
           }
         } else {
-          // Server/DB hiccup, not a bad token — trust the cached session for now.
-          const cached = readCachedProfile();
-          if (cached) setUser(cached);
+          // Trust cached identity only when its saved session token matches.
+          // A partial OAuth fragment or a different user's profile is not a
+          // safe fallback when the current token cannot be checked.
+          const cachedAccount = readAccounts().find((account) => account.token === token && !account.user?.isGuest);
+          if (cachedAccount?.user) {
+            const cachedUser = buildProfile(cachedAccount.user, cachedAccount.user);
+            localStorage.setItem(USER_KEY, JSON.stringify(cachedUser));
+            setUser(cachedUser);
+          }
           else {
+            setToken(null);
+            localStorage.removeItem(USER_KEY);
             try {
               setUser(await createGuestProfile());
             } catch (guestError) {
@@ -198,7 +226,8 @@ export default function Router() {
 
   const handleGuest = useCallback(({ token, user: guestUser }) => {
     setToken(token);
-    const guestProfile = { ...guestUser, isGuest: true, displayName: "Guest" };
+    const guestProfile = createGuestUser(guestUser);
+    localStorage.removeItem(USER_KEY);
     localStorage.setItem(USER_KEY, JSON.stringify(guestProfile));
     setUser(guestProfile);
     setAddingAccount(false);
@@ -218,20 +247,19 @@ export default function Router() {
   // signed in on this browser, switch to the most recently used one instead
   // of dropping all the way back to the login screen.
   const handleLogout = useCallback(() => {
-    setUser((current) => {
-      const remaining = current ? removeAccount(readAccounts(), current.id) : readAccounts();
-      setAccounts(remaining);
-      if (remaining.length > 0) {
-        const next = remaining[0];
-        setToken(next.token);
-        localStorage.setItem(USER_KEY, JSON.stringify(next.user));
-        return next.user;
-      }
-      setToken(null);
-      localStorage.removeItem(USER_KEY);
-      return null;
-    });
-  }, []);
+    const remaining = user ? removeAccount(readAccounts(), user.id) : readAccounts();
+    setAccounts(remaining);
+    if (remaining.length > 0) {
+      const next = remaining[0];
+      setToken(next.token);
+      localStorage.setItem(USER_KEY, JSON.stringify(next.user));
+      setUser(next.user);
+      return;
+    }
+    setToken(null);
+    localStorage.removeItem(USER_KEY);
+    setUser(null);
+  }, [user]);
 
   const handleUpdateUser = useCallback((updatedUser) => {
     localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));

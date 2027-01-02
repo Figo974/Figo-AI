@@ -164,6 +164,19 @@ export async function deleteAccount(password) {
   return res.json();
 }
 
+export async function requestAdminAccess(message = "") {
+  const res = await fetch(`${API_BASE}/admin/requests`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${getToken()}`,
+    },
+    body: JSON.stringify({ message }),
+  });
+  if (!res.ok) throw await parseError(res, "Could not send admin access request");
+  return res.json();
+}
+
 export async function sendMessage(message, { temperature, model, deepResearch, webSearch, language, personalization, history, smart, attachments, workspaceEnabled, toolTurn } = {}) {
   const res = await fetch(`${API_BASE}/chat`, {
     method: 'POST',

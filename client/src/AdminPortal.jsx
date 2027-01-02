@@ -51,7 +51,7 @@ const NAV = [
   { id: "support", label: "Support inbox", icon: "support_agent", group: "Workspace" },
   { id: "library", label: "Library", icon: "folder_open", group: "Workspace" },
   { id: "profile", label: "Profile settings", icon: "account_circle", group: "Workspace" },
-  { id: "admins", label: "Admin selection", icon: "admin_panel_settings", group: "Super admin", superOnly: true },
+  { id: "admin-approval", label: "Admin Approval", icon: "admin_panel_settings", group: "Super admin", superOnly: true },
   { id: "social", label: "Social connections", icon: "share", group: "Super admin", superOnly: true },
   { id: "audit", label: "Audit logs", icon: "history", group: "Super admin", superOnly: true },
   { id: "settings", label: "Settings", icon: "settings", group: "Workspace" },
@@ -73,7 +73,7 @@ function getHashParams() {
 
 async function adminRequest(path, options = {}) {
   const headers = { ...(options.body ? { "Content-Type": "application/json" } : {}), Authorization: `Bearer ${getToken()}`, ...(options.headers || {}) };
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(path, { ...options, cache: "no-store", headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(data.error || `Request failed (${response.status})`);
@@ -272,6 +272,94 @@ function RoleChip({ role }) {
   return <Chip size="small" icon={<MaterialIcon name="person" size={16} />} variant="outlined" label="User" className="role-chip" />;
 }
 
+function AdminApprovalPage({ admins, users, invites, requests, loading, onInvite, onPromote, onReview, onRevoke, onDemote, onSuspend, onEdit }) {
+  const [userSearch, setUserSearch] = useState("");
+  const candidates = users
+    .filter((row) => row.role === "user")
+    .filter((row) => `${row.displayName || row.username || ""} ${row.email || ""}`.toLowerCase().includes(userSearch.trim().toLowerCase()))
+    .slice(0, 8);
+
+  return <Box className="admin-approval-page">
+    <SectionHeading
+      title="Admin Approval"
+      subtitle="Review access requests, invite administrators, and manage existing roles."
+      action={<Button variant="contained" startIcon={<MaterialIcon name="person_add" />} onClick={onInvite}>Add or invite admin</Button>}
+    />
+
+    {requests.length > 0 && <Alert severity="warning" icon={<MaterialIcon name="warning" />} className="admin-approval-warning">
+      {requests.length} pending admin {requests.length === 1 ? "request needs" : "requests need"} review.
+    </Alert>}
+
+    <Card className="admin-approval-section"><CardContent>
+      <Stack className="admin-approval-section__heading" direction="row" justifyContent="space-between" alignItems="center" spacing={1.5}>
+        <Box minWidth={0}><Typography fontWeight={750}>Pending admin requests</Typography><Typography color="text.secondary" fontSize={12.5}>Approve requests to grant the standard admin role.</Typography></Box>
+        <Chip label={requests.length} color={requests.length ? "warning" : "default"} />
+      </Stack>
+      {loading && requests.length === 0 ? <CircularProgress size={22} sx={{ mt: 2 }} /> : requests.length === 0 ? <Typography className="admin-approval-empty">No pending requests.</Typography> : <Box className="admin-approval-list">
+        {requests.map((request) => <Box className="admin-approval-row" key={request.id}>
+          <Box className="admin-approval-row__details">
+            <Typography fontWeight={700}>{request.display_name || request.username || "FigoAI user"}</Typography>
+            <Typography className="admin-approval-email">{request.email}</Typography>
+            <Typography className="admin-approval-message">{request.message || "No message included."}</Typography>
+            <Typography className="admin-approval-date">Requested {request.created_at ? new Date(request.created_at).toLocaleString() : "recently"}</Typography>
+          </Box>
+          <Stack className="admin-approval-actions" direction={{ xs: "row", sm: "column" }} spacing={0.8}>
+            <Button variant="contained" size="small" onClick={() => onReview(request, "approved")}>Approve</Button>
+            <Button variant="outlined" color="error" size="small" onClick={() => onReview(request, "rejected")}>Reject</Button>
+          </Stack>
+        </Box>)}
+      </Box>}
+    </CardContent></Card>
+
+    <Box className="admin-approval-grid">
+      <Card className="admin-approval-section"><CardContent>
+        <Typography fontWeight={750} mb={0.5}>Existing admins</Typography>
+        <Typography color="text.secondary" fontSize={12.5} mb={1.5}>Promote, demote, suspend, or edit administrator accounts.</Typography>
+        {admins.length === 0 ? <Typography className="admin-approval-empty">No administrators found.</Typography> : <Box className="admin-approval-list">
+          {admins.map((admin) => <Box className="admin-approval-row" key={admin.id}>
+            <Box className="admin-approval-row__details">
+              <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap"><Typography fontWeight={700}>{admin.displayName || admin.username}</Typography><RoleChip role={admin.role} /></Stack>
+              <Typography className="admin-approval-email">{admin.email}</Typography>
+              <Typography className="admin-approval-date">{admin.isSuspended ? "Suspended" : "Active"}{admin.createdAt ? ` · Added ${new Date(admin.createdAt).toLocaleDateString()}` : ""}</Typography>
+            </Box>
+            <Stack className="admin-approval-actions" direction={{ xs: "row", sm: "column" }} spacing={0.8}>
+              <Button variant="outlined" size="small" onClick={() => onEdit(admin)}>Edit</Button>
+              {admin.role !== "super_admin" && <Button variant="outlined" size="small" onClick={() => onSuspend(admin)}>{admin.isSuspended ? "Restore" : "Suspend"}</Button>}
+              {admin.role !== "super_admin" && <Button variant="outlined" color="error" size="small" title="Demote this account to a regular user and revoke admin access" onClick={() => onDemote(admin)}>Demote admin</Button>}
+            </Stack>
+          </Box>)}
+        </Box>}
+      </CardContent></Card>
+
+      <Card className="admin-approval-section"><CardContent>
+        <Typography fontWeight={750} mb={0.5}>Pending invitations</Typography>
+        <Typography color="text.secondary" fontSize={12.5} mb={1.5}>Copy links from the invite dialog or revoke unused invitations here.</Typography>
+        {invites.length === 0 ? <Typography className="admin-approval-empty">No pending invitations.</Typography> : <Box className="admin-approval-list">
+          {invites.map((invite) => <Box className="admin-approval-row" key={invite.id}>
+            <Box className="admin-approval-row__details">
+              <Typography fontWeight={700} className="admin-approval-email">{invite.email}</Typography>
+              <Typography className="admin-approval-date">Expires {invite.expires_at ? new Date(invite.expires_at).toLocaleDateString() : "—"}</Typography>
+            </Box>
+            <Button className="admin-approval-single-action" variant="outlined" color="error" size="small" onClick={() => onRevoke(invite)}>Revoke invite</Button>
+          </Box>)}
+        </Box>}
+      </CardContent></Card>
+    </Box>
+
+    <Card className="admin-approval-section"><CardContent>
+      <Typography fontWeight={750} mb={0.5}>Promote an existing user</Typography>
+      <Typography color="text.secondary" fontSize={12.5} mb={1.5}>Search registered accounts and grant the standard admin role.</Typography>
+      <TextField label="Search by name or email" value={userSearch} onChange={(event) => setUserSearch(event.target.value)} sx={{ maxWidth: 520, mb: 1.5 }} />
+      {candidates.length === 0 ? <Typography className="admin-approval-empty">No matching regular user accounts.</Typography> : <Box className="admin-approval-list">
+        {candidates.map((candidate) => <Box className="admin-approval-row" key={candidate.id}>
+          <Box className="admin-approval-row__details"><Typography fontWeight={700}>{candidate.displayName || candidate.username}</Typography><Typography className="admin-approval-email">{candidate.email}</Typography></Box>
+          <Button className="admin-approval-single-action" variant="outlined" size="small" onClick={() => onPromote(candidate)}>Promote to admin</Button>
+        </Box>)}
+      </Box>}
+    </CardContent></Card>
+  </Box>;
+}
+
 function AdminPortal() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -285,6 +373,7 @@ function AdminPortal() {
   const [users, setUsers] = useState([]);
   const [admins, setAdmins] = useState([]);
   const [invites, setInvites] = useState([]);
+  const [adminRequests, setAdminRequests] = useState([]);
   const [reports, setReports] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [unreadSupportCount, setUnreadSupportCount] = useState(0);
@@ -358,8 +447,16 @@ function AdminPortal() {
         const data = await adminRequest("/api/admin/portal/overview"); setOverview(data.overview);
       } else if (page === "users") {
         const data = await adminRequest("/api/admin/portal/users"); setUsers(data.users || []);
-      } else if (page === "admins" && isSuperAdmin) {
-        const data = await adminRequest("/api/admin/portal/admins"); setAdmins(data.admins || []); setInvites(data.invites || []);
+      } else if (page === "admin-approval" && isSuperAdmin) {
+        const [adminData, requestData, userData] = await Promise.all([
+          adminRequest("/api/admin/portal/admins"),
+          adminRequest("/api/admin/portal/admin-requests"),
+          adminRequest("/api/admin/portal/users"),
+        ]);
+        setAdmins(adminData.admins || []);
+        setInvites(adminData.invites || []);
+        setAdminRequests(requestData.requests || []);
+        setUsers(userData.users || []);
       } else if (page === "reports") {
         const data = await adminRequest("/api/admin/portal/reports"); setReports(data.reports || []);
       } else if (page === "support") {
@@ -521,6 +618,27 @@ function AdminPortal() {
     } catch (error) { notify(error.message, "error"); }
   };
 
+  const reviewAdminRequest = async (request, status) => {
+    try {
+      await adminRequest(`/api/admin/portal/admin-requests/${request.id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+      setAdminRequests((old) => old.filter((item) => item.id !== request.id));
+      if (status === "approved") {
+        const adminRow = { id: request.user_id, username: request.username, displayName: request.display_name || request.username, email: request.email, role: "admin", isAdmin: true, isSuspended: false };
+        setAdmins((old) => old.some((item) => item.id === request.user_id) ? old : [...old, adminRow]);
+        setUsers((old) => old.map((item) => item.id === request.user_id ? { ...item, role: "admin", isAdmin: true } : item));
+      }
+      notify(status === "approved" ? "Admin request approved." : "Admin request rejected.");
+    } catch (error) { notify(error.message || "Could not review this request.", "error"); }
+  };
+
+  const revokeAdminInvite = async (invite) => {
+    try {
+      await adminRequest(`/api/admin/portal/admins/invites/${invite.id}`, { method: "DELETE" });
+      setInvites((old) => old.filter((item) => item.id !== invite.id));
+      notify("Invitation revoked.");
+    } catch (error) { notify(error.message || "Could not revoke invitation.", "error"); }
+  };
+
   const openAdminEditor = (row) => {
     setEditingAdmin(row);
     setAdminDisplayName(row.displayName || row.username || "");
@@ -543,7 +661,7 @@ function AdminPortal() {
       setInviteEmail("");
       if (data.inviteUrl) notify("Invitation created. Copy the invitation link below.", "info");
       else { setInviteOpen(false); notify(data.message || "Invitation sent."); }
-      refreshPage("admins");
+      refreshPage("admin-approval");
     } catch (error) { notify(error.message, "error"); }
   };
 
@@ -710,9 +828,20 @@ function AdminPortal() {
     </>;
     if (tab === "users") return <><SectionHeading title="Users & moderation" subtitle="Review registered users, active sessions and account status." /><DataTable rows={users} columns={userColumns} loading={pageLoading} empty="No registered users found" /></>;
 
-    if (tab === "admins") return <><SectionHeading title="Admin & role management" subtitle="Only the configured super admin can invite, grant or remove administrator access." action={<Button variant="contained" startIcon={<MaterialIcon name="person_add" />} onClick={() => { setInviteLink(""); setInviteOpen(true); }}>Invite admin</Button>} /><DataTable rows={admins} columns={adminColumns} loading={pageLoading} empty="No administrators found" />
-      <Paper elevation={0} sx={{ mt: 2, p: 2, border: "1px solid #292929", borderRadius: 3 }}><Typography fontWeight={700} mb={1}>Pending invitations</Typography>{invites.length ? invites.map((inv) => <Stack key={inv.id} direction={{ xs: "column", sm: "row" }} justifyContent="space-between" py={1} borderTop="1px solid #F0ECF2"><Typography fontSize={13}>{inv.email}</Typography><Typography color="text.secondary" fontSize={12}>Expires {new Date(inv.expires_at).toLocaleDateString()}</Typography></Stack>) : <Typography color="text.secondary" fontSize={13}>No pending invitations.</Typography>}</Paper>
-    </>;
+    if (tab === "admin-approval" && isSuperAdmin) return <AdminApprovalPage
+      admins={admins}
+      users={users}
+      invites={invites}
+      requests={adminRequests}
+      loading={pageLoading}
+      onInvite={() => { setInviteEmail(""); setInviteLink(""); setInviteOpen(true); }}
+      onPromote={(row) => changeAdminRole(row, true)}
+      onReview={reviewAdminRequest}
+      onRevoke={revokeAdminInvite}
+      onDemote={(row) => changeAdminRole(row, false)}
+      onSuspend={suspendUser}
+      onEdit={openAdminEditor}
+    />;
 
     if (tab === "reports") return <><SectionHeading title="Content & reports" subtitle="Triage reports submitted by Figo AI users." /><DataTable rows={reports} columns={reportColumns} loading={pageLoading} empty="No reports have been submitted" /></>;
 
@@ -801,7 +930,7 @@ function AdminPortal() {
       </Box>
     </Box>
 
-    <Dialog open={inviteOpen} onClose={() => setInviteOpen(false)} fullWidth maxWidth="xs"><DialogTitle>Invite an administrator</DialogTitle><DialogContent><Typography color="text.secondary" fontSize={13} sx={{ mb: 2 }}>The invitation is valid for seven days. The invited account receives the standard admin role, never super-admin.</Typography><TextField label="Email address" type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />{inviteLink && <Alert severity="success" sx={{ mt: 2 }} action={<Button color="inherit" size="small" onClick={() => navigator.clipboard.writeText(inviteLink)}>Copy</Button>}>Invitation link created: {inviteLink}</Alert>}</DialogContent><DialogActions><Button onClick={() => setInviteOpen(false)}>Close</Button><Button variant="contained" onClick={sendInvite} disabled={!inviteEmail.trim()}>Send invitation</Button></DialogActions></Dialog>
+    <Dialog open={inviteOpen} onClose={() => setInviteOpen(false)} fullWidth maxWidth="xs"><DialogTitle>Add or invite an administrator</DialogTitle><DialogContent><Typography color="text.secondary" fontSize={13} sx={{ mb: 2 }}>Existing accounts receive the standard admin role immediately. New accounts get a seven-day invitation link; no invitation can grant super-admin access.</Typography><TextField label="Email address" type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} />{inviteLink && <Alert severity="success" sx={{ mt: 2, overflowWrap: "anywhere" }} action={<Button color="inherit" size="small" onClick={() => navigator.clipboard.writeText(inviteLink)}>Copy</Button>}>Invitation link created: {inviteLink}</Alert>}</DialogContent><DialogActions><Button onClick={() => setInviteOpen(false)}>Close</Button><Button variant="contained" onClick={sendInvite} disabled={!inviteEmail.trim()}>Add or invite</Button></DialogActions></Dialog>
 
     <Dialog open={editAdminOpen} onClose={() => { setEditAdminOpen(false); setEditingAdmin(null); }} fullWidth maxWidth="xs"><DialogTitle>Edit administrator</DialogTitle><DialogContent><TextField autoFocus label="Display name" value={adminDisplayName} onChange={(e) => setAdminDisplayName(e.target.value)} inputProps={{ minLength: 2, maxLength: 100 }} sx={{ mt: 1 }} helperText="This changes the name shown in the Figo Console. The super-admin identity and email remain fixed." /></DialogContent><DialogActions><Button onClick={() => { setEditAdminOpen(false); setEditingAdmin(null); }}>Cancel</Button><Button variant="contained" onClick={saveAdminEdit} disabled={adminDisplayName.trim().length < 2 || adminDisplayName.trim().length > 100}>Save changes</Button></DialogActions></Dialog>
 

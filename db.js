@@ -274,6 +274,22 @@ async function initDb() {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_access_requests (
+      id SERIAL PRIMARY KEY,
+      user_id INT NOT NULL,
+      message TEXT NOT NULL DEFAULT '',
+      status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+      reviewed_by INT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      reviewed_at TIMESTAMP NULL,
+      CONSTRAINT fk_admin_access_request_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      CONSTRAINT fk_admin_access_request_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS admin_access_requests_status_created_idx ON admin_access_requests(status, created_at DESC)");
+  await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS admin_access_requests_one_pending_user_idx ON admin_access_requests(user_id) WHERE status = 'pending'");
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS audit_logs (
       id SERIAL PRIMARY KEY,
       actor_id INT NULL,
